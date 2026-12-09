@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '20'
-      - name: Test the coding-style core and plugin layout
+      - name: Test the coding-style core, hook plugins and plugin layout
         run: >-
           node --test
           skills/coding-style/test/markdown.test.mjs
@@ -47,6 +47,9 @@ jobs:
           skills/coding-style/test/cli.test.mjs
           plugins/coding-style-hooks/test/post-edit.test.mjs
           plugins/coding-style-hooks/test/commit-gate.test.mjs
+          plugins/worktree-env-hooks/test/link-node-modules.test.mjs
+          plugins/worktree-env-hooks/test/prune-angular-cache.test.mjs
+          plugins/worktree-env-hooks/test/worktree-remove-guard.test.mjs
           tests/vendor-core.test.mjs
           tests/plugin-layout.test.mjs
   verify-claude:
@@ -64,6 +67,9 @@ jobs:
       - name: Validate the coding-style-hooks plugin
         if: ${{ !cancelled() && steps.install-claude.outcome == 'success' }}
         run: claude plugin validate --json plugins/coding-style-hooks
+      - name: Validate the worktree-env-hooks plugin
+        if: ${{ !cancelled() && steps.install-claude.outcome == 'success' }}
+        run: claude plugin validate --json plugins/worktree-env-hooks
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [verify, verify-core, verify-claude]

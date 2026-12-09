@@ -14,6 +14,11 @@
       "name": "coding-style-hooks",
       "source": "./plugins/coding-style-hooks",
       "description": "在編輯與提交時套用程式碼風格檢查。"
+    },
+    {
+      "name": "worktree-env-hooks",
+      "source": "./plugins/worktree-env-hooks",
+      "description": "讓 worktree 共用主 checkout 的 node_modules、修剪 Angular 測試快取，並在移除 worktree 前保護連結與工作檔。"
     }
   ]
 }

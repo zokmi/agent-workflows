@@ -30,3 +30,10 @@
 2. 取得同意後，先將 `~/.claude/settings.json` 備份為 `~/.claude/settings.json.bak-coding-style`，再移除 `auto-format.js` 的 PostToolUse 設定，保留腳本。
 3. 正式發布後，依 README 預覽兩個 agent 的技能升級並核對重跑為 `Unchanged`。確認技能與 CLI 可用後，在每個確認可信任、要啟用 hooks 的工作區執行 `claude plugin install coding-style-hooks@zokmi-workflows --scope local`，並從該工作區開新會話。若先前使用使用者範圍安裝，先以 `claude plugin uninstall coding-style-hooks@zokmi-workflows --scope user` 移除該安裝。 [安裝與驗證](../README.md#插件安裝)
 4. 合併後依使用者指示將主 checkout fast-forward 到核准版本，讓全域 `CLAUDE.md` 匯入新版 AGENTS。
+
+## worktree-env-hooks 正式環境切換
+
+1. 核對 `~/.claude/settings.json` 中與插件同用途的舊設定，交使用者確認：SessionStart 的 `prune-angular-webpack-cache.js`、`link-worktree-node-modules.js`，PostToolUse `EnterWorktree` 的 `link-worktree-node-modules.js`，PreToolUse `Bash|PowerShell|ExitWorktree` 的 `worktree-remove-guard.js`。
+2. 取得同意後，先將 `~/.claude/settings.json` 備份為 `~/.claude/settings.json.bak-worktree-env`，再執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user`，然後移除上述舊設定，保留腳本以便回復。插件 hook 與舊設定不可同時啟用，否則連結與修剪會各執行兩次。
+3. 開新會話確認：`/hooks` 列出插件的 SessionStart、PostToolUse、PreToolUse 項目；在任一含 worktree 的專案執行 `node <插件路徑>/hooks/link-node-modules.mjs --dry-run`，結果與舊腳本一致。
+4. 回復時解除安裝插件，從備份還原 `settings.json`。

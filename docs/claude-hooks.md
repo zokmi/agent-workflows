@@ -7,12 +7,12 @@
 | `commit-number-guard.js` | PreToolUse，Bash，`if: Bash(*git*commit*)` | 分支末段為可帶 # 的 1～6 位純數字時，比對訊息開頭單號。不同或缺少會 ask。無分支單號但訊息有單號時附提醒並放行，兩邊皆無時 ask。無法解析訊息（如 `-F`、`--no-edit`）不介入。 |
 | `commit-review-gate.js` | 同上 | 只對 `feature/*` 與符合 `^\d+(?:$|[-_])` 的分支檢查。從本對話第一次辨識到改檔起，辨識三項審查的 Skill 呼叫或 slash 指令；缺項 deny。熱修與 BDD 審核仍由共用規範要求。 |
 | `push-review-guard.js` | PreToolUse，Bash，`if: Bash(*git*push*)` | 掃最後一次辨識到的改檔後有無 `code-review`，`hotfix/*` 另查 `security-review`，缺少 ask。排除刪除、`--tags` 及 `--dry-run` 等已辨識形式。 |
-| `worktree-remove-guard.js` | PreToolUse，`Bash\|ExitWorktree`，程式內判斷是否 remove | 比較 worktree 中被忽略的 `.bdd/`、`.superpowers/` 檔案在主 checkout 是否存在且大小相同。遇缺件或大小不同以 exit 2 擋下。同大小異內容仍需人工比對。 |
+| `worktree-remove-guard.js` | PreToolUse，`Bash\|PowerShell\|ExitWorktree`，程式內判斷是否 remove | 已移入 `worktree-env-hooks` 插件，安裝插件後移除全域設定，見下節。先比較被忽略的 `.bdd/`、`.superpowers/` 檔案在主 checkout 是否存在且大小相同。遇缺件或大小不同以 exit 2 擋下，通過後才拆除 worktree 內的 `node_modules` 連結。同大小異內容仍需人工比對。 |
 | `security-guidance` | SessionStart 初始化、UserPromptSubmit、PostToolUse、Stop | 改檔工具後做樣式提示。符合 matcher 與 if 的 Bash／PowerShell commit、push 及 Bash `gt` 可啟動操作後的背景審查。全域 `ENABLE_STOP_REVIEW=0` 停用停止時的審查；`ENABLE_COMMIT_REVIEW` 預設開啟，仍受插件內部條件與環境影響。 |
 
 Commit gate 對子代理 commit、未辨識改檔、讀不到 transcript、明確略過前綴及錯誤有放行條件。略過限使用者明確授權。兩個審查 hook 辨識 Edit／Write／MultiEdit／NotebookEdit、可寫 Task／Agent 與 Workflow；審查期間的 Task／Agent 例外由 transcript 推斷。Shell 直接改檔可能漏掉。呼叫訊號涵蓋整個對話，未確認審查完成、候選版本或發現處置。命令解析可用字面 `-C`，不展開 shell 變數，也不模擬 `cd` 後 CWD。
 
-新增開發 hook 時加 matcher 或 `if`；目前 worktree guard 遇 Bash 仍會啟動程序後才判斷子命令。移植須核對事件、工具名、transcript、權限決策及路徑的差異。可先依候選版審查證據做人工閘門。原 hook 測試可在來源機執行 `node --test ~/.claude/hooks/commit-review-gate.test.js`。
+新增開發 hook 時加 matcher 或 `if`。插件版 worktree guard 在 Bash 上以 `if: Bash(*worktree*remove*)` 過濾。PowerShell 未加 `if`，仍會先啟動程序再判斷子命令。移植須核對事件、工具名、transcript、權限決策及路徑的差異。可先依候選版審查證據做人工閘門。原 hook 測試可在來源機執行 `node --test ~/.claude/hooks/commit-review-gate.test.js`。
 
 
 ## coding-style-hooks 選裝行為
@@ -31,3 +31,15 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 索引缺少專案規範時以通用模式放行。專案模式即使沒有相關的已暫存程式碼，也會核對產物。工具缺少、逾時、設定或快照無法讀取時回報未完成的檢查。其餘檢查若已確認有 error 或同步漂移，仍會拒絕。`git commit -a`、指定路徑、互動式提交，或在同一指令先更新索引再提交等形式，當次放行並提示改成分開暫存及提交。先用 `git diff --cached` 核對候選，再用一般 `git commit` 讓索引檢查生效。
 
 編輯後的 ESLint 快取位於當前 Git worktree 根的 `.eslintcache`，即使多個 worktree 共用依賴也各自建立快取。首次導入時檢查此路徑已加入 `.gitignore`。安裝時依正式切換步驟移除重疊的 `auto-format.js` 設定。 [正式環境切換](migration.md#claude-hooks-正式環境切換)
+
+## worktree-env-hooks 行為
+
+插件以使用者範圍安裝，對所有專案生效：`claude plugin install worktree-env-hooks@zokmi-workflows --scope user`。安裝後從全域 `settings.json` 移除同用途的舊設定，避免重複執行。 [正式環境切換](migration.md#worktree-env-hooks-正式環境切換)
+
+| Hook | 觸發 | 範圍 |
+| --- | --- | --- |
+| `link-node-modules.mjs` | SessionStart（startup，async）、PostToolUse `EnterWorktree`；`--restore-pending`：移除 worktree 的 Bash／PowerShell／`ExitWorktree` 呼叫結束、失敗或被自動模式拒絕後，以及每次 UserPromptSubmit（涵蓋在權限對話框手動拒絕） | 在主 checkout 往下 6 層找含 `package.json` 與實體 `node_modules` 的目錄。worktree 同路徑的 lock 檔相同且沒有 `node_modules` 時建立連結；連結斷掉且 lock 相同時改指回主 checkout。repo 根目錄預設略過，因為在根目錄執行 `npm install` 會寫進主 checkout。`--restore-pending` 只依 guard 記下的清單，把移除前拆掉的連結還原成原目標（含根目錄與手動建立的連結）；worktree 已移除或路徑已有東西時略過。沒有清單時立即結束。清單每個 worktree 一個檔案；工具事件只還原該次移除目標的清單，避免並行移除中的其他 worktree 被提前還原。還原失敗的項目留在清單。連結路徑未被 `.gitignore` 涵蓋時寫入共用的 `info/exclude`。不刪除實體目錄，手動加 `--replace` 才替換；lock 不同一律略過，手動加 `--force` 才連結。 |
+| `prune-angular-cache.mjs` | SessionStart（startup，async） | 刪除專案與其 worktree 中超過 3 天未修改的 `.angular/cache/*/angular-webpack/*`。這些是 `ng test` 的 webpack 快取，快取名稱含專案絕對路徑與 build options，無法跨 worktree 共用。天數可用 `ANGULAR_WEBPACK_CACHE_MAX_AGE_DAYS` 調整。判定依檔案修改時間；快取完全命中時 webpack 不改寫檔案，每天使用但原始碼未變的快取組仍可能被刪，代價只是下次測試完整編譯。 |
+| `worktree-remove-guard.mjs` | PreToolUse，Bash 加 `if: Bash(*worktree*remove*)`；`PowerShell\|ExitWorktree` 不加 `if` | 只處理 linked worktree，目標一律換算成 worktree 根目錄（cwd 在子目錄也一樣）。指令解析涵蓋串接 `-C`、前置 `cd`／`Set-Location`／`pushd`、`~` 與跳脫空白，引號內提到的字串不算。先檢查被忽略的 `.bdd/`、`.superpowers/` 檔案，缺件以 exit 2 擋下且不動連結；通過後才拆除 `node_modules` 連結，只移除連結本身，並把原目標記入 session 的待還原清單（`~/.claude/worktree-env-hooks`，權限 0700；還原時只接受 worktree 內名為 node_modules 的連結）。PowerShell 指令以反引號為跳脫字元，反斜線不跳脫；`<`、`>` 重新導向不算進路徑。任一目標路徑不存在，或指令在引號外有 `worktree remove` 卻解析不出目標（例如含空白的 git 全路徑）時，輸出 ask 交由使用者確認，且不拆任何連結；其他檢查出錯時放行。手動拒絕不會觸發 PostToolUse 類事件，被拆的連結要等使用者下一則訊息才還原。 |
+
+連結以 Node 的 `fs.symlinkSync(..., 'junction')` 建立，Windows 不需要系統管理員權限，其他平台建立目錄符號連結。Git Bash 的 `cmd //c mklink /J` 會靜默失敗，手動建立時改用 PowerShell `New-Item -ItemType Junction` 或 Node。手動用法與參數見各腳本開頭註解。

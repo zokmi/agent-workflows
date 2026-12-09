@@ -5,12 +5,13 @@ import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
 
-test('Claude marketplace 的兩個註冊項目指向同版插件 manifest', async () => {
+test('Claude marketplace 的註冊項目指向同版插件 manifest', async () => {
   /** @type {{ plugins: { name: string, source: string }[] }} */
   const marketplace = JSON.parse(await readFile(new URL('.claude-plugin/marketplace.json', root), 'utf8'));
   assert.deepEqual(marketplace.plugins.map(({ name, source }) => ({ name, source })), [
     { name: 'agent-workflows', source: './' },
     { name: 'coding-style-hooks', source: './plugins/coding-style-hooks' },
+    { name: 'worktree-env-hooks', source: './plugins/worktree-env-hooks' },
   ]);
   const release = JSON.parse(await readFile(new URL('plugin.json', root), 'utf8'));
   for (const { name, source } of marketplace.plugins) {

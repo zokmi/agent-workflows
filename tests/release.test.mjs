@@ -8,7 +8,7 @@ import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { createArtifacts } from '../scripts/release.mjs';
 
-test('封裝已標記的 Git 版本，核對四份 manifest 與兩份下載檔', async t => {
+test('封裝已標記的 Git 版本，核對五份 manifest 與兩份下載檔', async t => {
   const tempRoot = await realpath(tmpdir());
   const root = await mkdtemp(join(tempRoot, 'agent-workflows-release-'));
   t.after(() => {
@@ -30,7 +30,12 @@ test('封裝已標記的 Git 版本，核對四份 manifest 與兩份下載檔',
   };
   /** 在隔離的 fixture 儲存庫執行 Git。 */
   const git = (...args) => execFileSync('git', args, { cwd: repo, env: fixtureEnv, stdio: 'pipe' });
-  const manifests = ['plugin.json', '.codex-plugin/plugin.json', '.claude-plugin/plugin.json'];
+  const manifests = [
+    'plugin.json',
+    '.codex-plugin/plugin.json',
+    '.claude-plugin/plugin.json',
+    'plugins/worktree-env-hooks/.claude-plugin/plugin.json',
+  ];
   const hooksRoot = 'plugins/coding-style-hooks';
   const hooksManifest = hooksRoot + '/.claude-plugin/plugin.json';
   const pluginFiles = [
@@ -39,6 +44,13 @@ test('封裝已標記的 Git 版本，核對四份 manifest 與兩份下載檔',
     hooksRoot + '/hooks/commit-gate.mjs',
     hooksRoot + '/vendor/core/runner.mjs',
     hooksRoot + '/vendor/references/default-coding-style.md',
+    'plugins/worktree-env-hooks/hooks/hooks.json',
+    'plugins/worktree-env-hooks/hooks/link-node-modules.mjs',
+    'plugins/worktree-env-hooks/hooks/prune-angular-cache.mjs',
+    'plugins/worktree-env-hooks/hooks/worktree-remove-guard.mjs',
+    'plugins/worktree-env-hooks/hooks/lib/common.mjs',
+    'plugins/worktree-env-hooks/hooks/lib/command.mjs',
+    'plugins/worktree-env-hooks/hooks/lib/pending.mjs',
   ];
   for (const filename of [...manifests, ...pluginFiles]) {
     await mkdir(dirname(join(repo, filename)), { recursive: true });
