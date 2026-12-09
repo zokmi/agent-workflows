@@ -1,0 +1,202 @@
+// @ts-check
+import { readFileSync } from 'node:fs';
+import { dirname, join, parse, resolve, sep } from 'node:path';
+import { createReader, userEntries } from './fs-guard.mjs';
+import { isRemotePath, isWithin, pathKey, realRoot, safeRealPath } from './paths.mjs';
+
+/** @typedef {import('./inventory.mjs').Inventory} Inventory */
+/** @typedef {import('./fs-guard.mjs').Reader} Reader */
+
+/**
+ * @typedef {object} Reference
+ * @property {string} ref 文件中引用的名稱
+ * @property {'ok' | 'builtin' | 'disabled' | 'missing'} status ok＝已安裝且啟用；builtin＝由執行環境提供；disabled＝只存在於停用的插件；missing＝找不到
+ * @property {string[]} resolved 對應到的項目名稱或插件 ID
+ * @property {string} file 引用所在檔案
+ * @property {number} line 行號（從 1 起算）
+ * @property {string} text 該行內容（去除前後空白）
+ */
+
+/** 讀取 discoverFiles 已核可的文件並去除 UTF-8 BOM；失敗時回傳 undefined。 @param {string} path */
+function readText(path) {
+  try {
+    return readFileSync(path, 'utf8').replace(/^﻿/, '');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 列出技能根目錄下各技能（含連結安裝）的 SKILL.md 與 references/*.md。
+ * @param {Reader} reader 檔案讀取器；專案技能須使用有 guard 的讀取器
+ * @param {string} root 技能根目錄
+ */
+function skillDocs(reader, root) {
+  return reader.list(root).map((name) => join(root, name)).filter((dir) => reader.kind(dir) === 'dir').flatMap((dir) => skillDirDocs(reader, dir));
+}
+
+/** 單一技能目錄的說明檔：SKILL.md 與 references 下的 .md。 @param {Reader} reader @param {string} dir */
+function skillDirDocs(reader, dir) {
+  return [join(dir, 'SKILL.md'), ...reader.list(join(dir, 'references')).filter((ref) => ref.endsWith('.md')).map((ref) => join(dir, 'references', ref))];
+}
+
+/**
+ * 找出工作流文件：使用者與專案的 CLAUDE.md、AGENTS.md 及其 `@` 匯入，加上使用者與專案技能的說明檔。
+ * 匯入範圍依「被匯入檔案的實際位置」決定，不沿用上層：位於專案內的文件來源不一定可信，其匯入只限專案根目錄內；
+ * 其他文件（使用者自己的）可匯入家目錄與專案內的檔案。路徑上的連結不得指向範圍外或遠端共享。
+ * 回傳的路徑已展開連結，之後讀取不會再經過連結。
+ * @param {{ home: string, project?: string, extra?: string[] }} options extra 為 CLI 指定的額外文件，可在本機任何位置，但不得經由連結指向遠端
+ */
+export function discoverFiles({ home, project, extra = [] }) {
+  const projectRoots = project ? [project] : [];
+  const userRoots = [home, ...projectRoots];
+  /** 本機任何位置（所在磁碟根目錄），只排除遠端。 @param {string} path */
+  const anyLocal = (path) => [parse(resolve(path)).root];
+  /** 依檔案實際位置決定其匯入可落在的範圍。 @param {string} real */
+  // 匯入路徑以文件的實際位置解析，所以範圍也用展開後的實際根目錄。
+  const projectReal = projectRoots.map(realRoot);
+  const userReal = userRoots.map(realRoot);
+  const importRoots = (real) => (project && isWithin(real, projectReal) ? projectReal : userReal);
+  /** @type {{ path: string, roots: string[] }[]} */
+  const queue = [join(home, '.claude', 'CLAUDE.md'), ...extra].map((path) => ({ path: resolve(path), roots: anyLocal(path) }));
+  if (project) {
+    for (const name of ['CLAUDE.md', 'AGENTS.md', join('.claude', 'CLAUDE.md')]) queue.push({ path: join(project, name), roots: projectRoots });
+  }
+  /** @type {Map<string, string>} */
+  const visited = new Map();
+  /** 登記已核可的文件；同一實際路徑只登記一次。 @param {string} real */
+  const accept = (real) => {
+    if (visited.has(pathKey(real)) || readText(real) === undefined) return false;
+    visited.set(pathKey(real), real);
+    return true;
+  };
+  while (queue.length) {
+    const { path, roots } = /** @type {{ path: string, roots: string[] }} */ (queue.shift());
+    const real = safeRealPath(path, roots);
+    if (!real || !accept(real)) continue;
+    const text = /** @type {string} */ (readText(real));
+    const nextRoots = importRoots(real);
+    for (const match of text.matchAll(/(?:^|\s)@(~?[^\s`'")]+\.md)\b/gm)) {
+      if (isRemotePath(match[1])) continue;
+      queue.push({ path: resolve(match[1].startsWith('~') ? join(home, match[1].slice(1)) : resolve(dirname(real), match[1])), roots: nextRoots });
+    }
+  }
+  // 使用者技能可能來自第三方，逐一以技能目錄的實際位置為範圍展開連結後才讀取。
+  for (const { path: dir, reader } of userEntries(join(home, '.claude', 'skills'))) {
+    if (reader.kind(dir) !== 'dir') continue;
+    for (const path of skillDirDocs(reader, dir)) {
+      const real = safeRealPath(path, [dir]);
+      if (real) accept(real);
+    }
+  }
+  if (project) {
+    for (const path of skillDocs(createReader(project), join(project, '.claude', 'skills'))) {
+      const real = safeRealPath(path, projectRoots);
+      if (real) accept(real);
+    }
+  }
+  return [...visited.values()];
+}
+
+const tokenPattern = /`\/?([a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)?)`/g;
+const contextPattern = /叫用|技能|子代理|插件|派|skill|agent|plugin/i;
+
+/**
+ * 從文件內容擷取可能指向技能、子代理或插件的引用。
+ * 同一行有技能、子代理、插件等關鍵字時，收帶冒號、含連字號或已知的名稱；
+ * 沒有關鍵字時，只收前綴為已知插件的冒號名稱，以及含連字號的已知名稱，避免把一般單字或 `host:port` 當成引用。
+ * @param {string} text 文件內容
+ * @param {Set<string>} known 已知名稱（含插件名稱與內建項目）
+ * @param {Set<string>} [plugins] 已安裝的插件名稱
+ */
+export function extractReferences(text, known, plugins = new Set()) {
+  /** @type {{ ref: string, line: number, text: string }[]} */
+  const refs = [];
+  text.split(/\r?\n/).forEach((content, index) => {
+    const context = contextPattern.test(content);
+    for (const [, token] of content.matchAll(tokenPattern)) {
+      const colon = token.includes(':');
+      const accepted = context
+        ? colon || token.includes('-') || known.has(token)
+        : (colon && plugins.has(token.split(':')[0])) || (token.includes('-') && known.has(token));
+      if (accepted) {
+        refs.push({ ref: token, line: index + 1, text: content.trim() });
+      }
+    }
+  });
+  return refs;
+}
+
+/**
+ * 比對工作流文件引用與已安裝項目，回報失效、停用、未接上與重複定義。
+ * @param {Inventory} inventory detect() 的結果
+ * @param {string[]} files 工作流文件
+ * @param {string[]} available 執行環境目前列出的技能與子代理名稱（含內建項目）
+ */
+export function audit(inventory, files, available = []) {
+  const builtins = new Set(available);
+  /** @type {Map<string, { name: string, enabled: boolean }[]>} */
+  const byName = new Map();
+  /** 登記名稱與別名。 @param {string} key @param {{ name: string, enabled: boolean }} value */
+  const add = (key, value) => byName.set(key, [...(byName.get(key) ?? []), value]);
+  for (const item of inventory.items) {
+    add(item.name, item);
+    const short = item.name.split(':').pop();
+    if (short && short !== item.name) add(short, item);
+  }
+  for (const plugin of inventory.plugins) {
+    add(plugin.name, { name: plugin.id, enabled: plugin.enabled });
+    add(plugin.id.replace('@', ':'), { name: plugin.id, enabled: plugin.enabled });
+  }
+  const known = new Set([...byName.keys(), ...builtins]);
+  const pluginNames = new Set(inventory.plugins.map((plugin) => plugin.name));
+
+  /** @type {Reference[]} */
+  const references = [];
+  for (const file of files) {
+    const text = readText(file);
+    if (text === undefined) continue;
+    for (const { ref, line, text: content } of extractReferences(text, known, pluginNames)) {
+      const matches = byName.get(ref) ?? [];
+      const enabled = matches.filter((match) => match.enabled);
+      /** @type {Reference['status']} */
+      let status = 'missing';
+      if (enabled.length) status = 'ok';
+      else if (builtins.has(ref)) status = 'builtin';
+      else if (matches.length) status = 'disabled';
+      references.push({ ref, status, resolved: (enabled.length ? enabled : matches).map((match) => match.name), file, line, text: content });
+    }
+  }
+
+  /**
+   * 判斷項目是否被自身定義以外的工作流文件引用；技能排除整個技能目錄（含 references），子代理只排除定義檔。
+   * @param {import('./inventory.mjs').Item} item
+   */
+  const isReferenced = (item) => {
+    const own = pathKey(item.path);
+    const ownDir = pathKey(dirname(item.path)) + sep;
+    return references.some((ref) => {
+      const file = pathKey(ref.file);
+      const isOwn = item.type === 'skill' ? file.startsWith(ownDir) : file === own;
+      return ref.resolved.includes(item.name) && !isOwn;
+    });
+  };
+  const unused = inventory.items
+    .filter((item) => item.enabled && item.type !== 'command' && (item.source === 'user' || item.source === 'project'))
+    .filter((item) => !isReferenced(item))
+    .map(({ type, name, source, path }) => ({ type, name, source, path }));
+  const unusedPlugins = inventory.plugins
+    .filter((plugin) => plugin.enabled && !plugin.hasHooks && inventory.items.some((item) => item.source === `plugin:${plugin.id}`))
+    .filter((plugin) => !references.some((ref) => ref.resolved.includes(plugin.id) ||
+      inventory.items.some((item) => item.source === `plugin:${plugin.id}` && ref.resolved.includes(item.name))))
+    .map(({ id }) => id);
+
+  return {
+    files,
+    findings: references.filter((ref) => ref.status === 'missing' || ref.status === 'disabled'),
+    unused,
+    unusedPlugins,
+    duplicates: inventory.duplicates,
+    summary: Object.fromEntries(['ok', 'builtin', 'disabled', 'missing'].map((status) => [status, references.filter((ref) => ref.status === status).length])),
+  };
+}

@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// @ts-check
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { assertSafeDestination, installAgent } from '../lib/install.mjs';
+import { detect } from '../lib/inventory.mjs';
+import { agentName, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
+import { audit, discoverFiles } from '../lib/workflow-audit.mjs';
+
+const usage = `用法：
+  agent-roster stamp <候選檔>              將內容雜湊寫入候選檔的管理標記
+  agent-roster validate <候選檔…>          檢查名稱、佔位符、frontmatter 與蓋章狀態
+  agent-roster status <候選檔> <目的地>    回報 WouldInstall／Unchanged／WouldUpdate／Newer／Conflict
+  agent-roster install <候選檔> <目的地> [--overwrite]
+                                           驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
+  agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
+  agent-roster detect [--home <目錄>] [--project <目錄>]
+                                           以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
+  agent-roster audit [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
+                                           比對工作流文件的引用與已安裝項目；--available 為執行環境列出的
+                                           技能與子代理名稱（每行或以逗號分隔），用來辨識內建項目
+
+退出碼：0 成功或可寫入；1 驗證失敗，或狀態為 Newer、Conflict 而未寫入；2 用法或執行錯誤。`;
+
+/** 讀取檔案；不存在時回傳 undefined，其他錯誤照常拋出。 @param {string} path */
+function readOptional(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/** 逐檔讀取並描述管理狀態；單一檔案讀取失敗時記錄錯誤，不中斷整批。 @param {string} file */
+function describe(file) {
+  try {
+    const text = readOptional(file);
+    if (text === undefined) return { file, exists: false };
+    return { file, exists: true, name: agentName(text) ?? null, marker: parseMarker(text) ?? null, state: inspect(text) };
+  } catch (error) {
+    return { file, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * 取得目前工作目錄的 Git 根目錄；不在 Git 專案內時回傳 undefined。
+ * Windows 會先在啟動目錄搜尋執行檔，因此從可信的家目錄啟動，再以 -C 指定要查詢的目錄，避免執行專案內的 git.exe。
+ */
+function gitRoot() {
+  const result = spawnSync('git', ['-C', process.cwd(), 'rev-parse', '--show-toplevel'], { encoding: 'utf8', cwd: homedir(), windowsHide: true });
+  return result.status === 0 ? resolve(result.stdout.trim()) : undefined;
+}
+
+/** 解析 detect 與 audit 共用的選項。 @param {string[]} args */
+function scanOptions(args) {
+  const { values } = parseArgs({ args, options: {
+    home: { type: 'string' }, project: { type: 'string' }, available: { type: 'string' }, file: { type: 'string', multiple: true },
+  } });
+  const available = values.available ? readFileSync(values.available, 'utf8').split(/[\r\n,]+/).map((name) => name.trim().replace(/^\//, '')).filter(Boolean) : [];
+  return { home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
+}
+
+/** 執行子命令並回傳退出碼。 @param {string[]} argv */
+function run(argv) {
+  const [command, ...args] = argv;
+  if (command === 'stamp' && args.length === 1) {
+    writeFileSync(args[0], stamp(readFileSync(args[0], 'utf8')), 'utf8');
+    console.log(`已蓋章：${args[0]}`);
+    return 0;
+  }
+  if (command === 'validate' && args.length > 0) {
+    let failed = false;
+    for (const file of args) {
+      const problems = validate(readFileSync(file, 'utf8'), basename(file));
+      failed ||= problems.length > 0;
+      console.log(problems.length ? `FAIL ${file}\n${problems.map((item) => `  - ${item}`).join('\n')}` : `PASS ${file}`);
+    }
+    return failed ? 1 : 0;
+  }
+  if (command === 'status' && args.length === 2) {
+    assertSafeDestination(args[1]);
+    const status = planStatus(readFileSync(args[0], 'utf8'), readOptional(args[1]));
+    console.log(status);
+    return status === 'Newer' || status === 'Conflict' ? 1 : 0;
+  }
+  if (command === 'install') {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { overwrite: { type: 'boolean' } } });
+    if (positionals.length !== 2) {
+      console.error(usage);
+      return 2;
+    }
+    const { status, written } = installAgent(positionals[0], positionals[1], { overwrite: values.overwrite });
+    console.log(`${status} ${written ? '已寫入' : '未寫入'}：${positionals[1]}`);
+    return written || status === 'Unchanged' ? 0 : 1;
+  }
+  if (command === 'inspect' && args.length > 0) {
+    console.log(JSON.stringify(args.map(describe), null, 2));
+    return 0;
+  }
+  if (command === 'detect') {
+    const { home, project } = scanOptions(args);
+    console.log(JSON.stringify({ home, project: project ?? null, ...detect({ home, project }) }, null, 2));
+    return 0;
+  }
+  if (command === 'audit') {
+    const { home, project, available, extra } = scanOptions(args);
+    const inventory = detect({ home, project });
+    console.log(JSON.stringify({ home, project: project ?? null, ...audit(inventory, discoverFiles({ home, project, extra }), available) }, null, 2));
+    return 0;
+  }
+  console.error(usage);
+  return 2;
+}
+
+try {
+  process.exitCode = run(process.argv.slice(2));
+} catch (error) {
+  console.error('agent-roster 執行失敗：' + (error instanceof Error ? error.message : String(error)));
+  process.exitCode = 2;
+}
