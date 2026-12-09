@@ -1,0 +1,24 @@
+# 指南遷移對照
+
+來源為 2026-12-09 讀取的 `~/.claude/guides/`。技能安裝時會攜帶同目錄的 `references/`。
+
+| 原始檔名 | 新位置 | 適用時機 | 待處理事項 |
+| --- | --- | --- | --- |
+| `agent-workflow.md` | [開發工作流](../skills/development-workflow/SKILL.md)、[規範](../AGENTS.md)、[hooks](claude-hooks.md) | 新需求、臭蟲、資安及提交前 | 新裝置核對審查技能可用性 |
+| `azure-webjob.md` | [azure-webjob.md](../skills/development-workflow/references/azure-webjob.md) | WebJob 日誌、排程、部署診斷 | 在受影響站台核對 Azure 設定 |
+| `bdd-browser-testing.md` | [bdd-browser-testing.md](../skills/development-workflow/references/bdd-browser-testing.md) | worktree 瀏覽器驗收 | 核對各環境 BDD 工具、loopback 及登入 |
+| `codegraph.md` | [codegraph.md](../skills/development-workflow/references/codegraph.md) | repo 有索引且需查程式 | 在新裝置確認 MCP 或 CLI |
+| `design-patterns.md` | [design-patterns.md](../skills/development-workflow/references/design-patterns.md) | 新增／重構 | 依專案現況決定模式 |
+| `dto-conversion.md` | [dto-conversion.md](../skills/development-workflow/references/dto-conversion.md) | DTO 欄位轉換 | 依專案序列化與 mapper 設定驗證 |
+| `redmine-waf.md` | [redmine-waf.md](../skills/development-workflow/references/redmine-waf.md) | 經授權的 Redmine 寫入 | 確認新裝置的工單指南及站台行為 |
+| `security.md` | [security.md](../skills/development-workflow/references/security.md) | 匿名端點、資安修正及審查 | 在各 repo 核對 scanner、SDK 與指令 |
+| `testing.md` | [testing.md](../skills/development-workflow/references/testing.md) | 後端與 Angular 邏輯變動 | 依 repo 確認 runner 和設定 |
+| `worktree.md` | [worktree.md](../skills/development-workflow/references/worktree.md) | 建立、切換及移除 worktree | 在其他 agent 驗證原生流程 |
+
+## 核對差異
+
+- `~/.codex/AGENTS.md` 的 SQL 規範已納入共用檔。Redmine 本機撰寫指令轉為條件式整合，缺本機指南時依實際可用的 Redmine 技能。RTK、Claude 子代理模型偏好、Orca、Herdr 與 formatter 各自在原環境管理。
+- 原指南要求首次提交前並行做審查，全域 Claude 指令另要求交付前覆核。共用規範保留兩個時點。Hook 觸發範圍見 [核對紀錄](claude-hooks.md)。
+- Claude 官方 `code-review` 有安裝紀錄但在全域設定明示停用。Codex 有 `code-review:code-review`，ISO 技能位於 Claude 使用者技能目錄。`security-guidance` 提供背景審查，能否獨立叫用 `security-review` 依執行環境確認。
+- Claude 使用原生 worktree，其他 agent 依其工作區與專案規範。BDD 舊指南提及的未提交本機腳本與舊服務地址已移除，改用實際安裝的 BDD 技能與本輪環境。
+- `agent-orchestration`、`/agent_run`、`agent_guard.py` 已停止使用。舊 `agent-workflow` plugin 於 2026-11-18 移除，舊角色及狀態機只供歷史追溯。

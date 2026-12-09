@@ -1,0 +1,14 @@
+{
+  "name": "zokmi-workflows",
+  "description": "Shared development workflows from zokmi.",
+  "owner": {
+    "name": "zokmi"
+  },
+  "plugins": [
+    {
+      "name": "agent-workflows",
+      "source": "./",
+      "description": "Shared development, review, and verification workflow."
+    }
+  ]
+}
