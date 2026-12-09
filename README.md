@@ -1,6 +1,6 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用兩個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用三個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
 
 ## 安裝指定版本
 
@@ -15,7 +15,7 @@ node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.1` 是指定版本的示例。要使用 coding-style 時須選擇包含該技能的版本。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -24,7 +24,7 @@ node scripts/install.mjs
 
 1. 取得目標版本，執行 `node scripts/install.mjs --preview`。從 0.1.x 升級時，已有的 `development-workflow` 副本可能因新增規範提案步驟而回報 `Conflict`，新技能會顯示 `WouldInstall`。
 2. 逐一比對舊版 Release 內的技能目錄與發生衝突的安裝目錄，包括額外檔案。例如執行 `git diff --no-index -- "<舊版技能目錄>" "<本機技能目錄>"` 查看差異。有本機修改或無法確認來源時，保留原件，由維護者決定需要保留或合併的內容。
-3. 確認為未修改的舊版副本後，將整個舊技能目錄移到兩個 agent 技能搜尋目錄以外的獨立備份位置。再次預覽應顯示 `WouldInstall`，執行安裝後重跑預覽，核對兩個技能均為 `Unchanged`。連結安裝在原 checkout 以 `--link --preview` 核對。
+3. 確認為未修改的舊版副本後，將整個舊技能目錄移到兩個 agent 技能搜尋目錄以外的獨立備份位置。再次預覽應顯示 `WouldInstall`，執行安裝後重跑預覽，核對所有技能均為 `Unchanged`。連結安裝在原 checkout 以 `--link --preview` 核對。
 
 ## 專案規範與新工作階段
 
@@ -34,6 +34,20 @@ node scripts/install.mjs
 2. Codex 在技能選單輸入 `$`，依名稱選取 `development-workflow` 或 `propose-workflow-rule`。採插件安裝時，選來源為 Agent Workflows 的技能。Claude Code 直接安裝時用 `/development-workflow` 或 `/propose-workflow-rule`，插件安裝時用 `/agent-workflows:development-workflow` 或 `/agent-workflows:propose-workflow-rule`。
 3. 以無寫入的小情境請開發技能說明如何核對 BDD 受測服務位址，確認可讀同包的參考文件。再確認 Redmine、business-graph、Superpowers、BDD、一般審查、資安與 ISO 審查在該 agent 的實際能力。
 4. 測試提案技能時，給一個模擬情境，例如「多次遇到發布包漏附校驗檔，考慮把『驗收時從發布頁下載並核對清單』寫入共用規範」。請它列出候選條文、適用範圍與 PR 目的地。回答「這次不採用」，確認提案就此結束，繼續原開發工作。
+
+## 程式碼風格
+
+CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、同步、發布及完整測試使用 Node.js 24 或更新版本。Codex 用 `$coding-style` 叫用技能。Claude Code 直接安裝時用 `/coding-style`，插件安裝時用 `/agent-workflows:coding-style`。開啟新會話後用 `$coding-style` 或對應 slash 指令確認技能已載入。兩個 agent 也可從專案工作目錄直接執行 `node "<已安裝技能目錄>/coding-style/bin/coding-style.mjs" status`，或改用 `init`、`check`、`sync`。
+
+```text
+內建預設 → 個人規範 → 專案規範
+           ~/.config/agent-workflows/coding-style.md
+                      <Git 根>/docs/coding-style.md
+```
+
+同鍵由右側覆寫，異鍵合併。`CODING_STYLE_USER_FILE` 可覆寫個人檔位置。團隊導入時預設在專案檔使用 `extends: false`，固定完整規則及排除清單。用 `init` 建立個人規範，或依技能的 [project-init 流程](skills/coding-style/references/project-init.md) 導入 Git 專案。Markdown frontmatter 使用受限的 YAML，包含兩格空白縮排、指定欄位與結構，避免錨點、別名及多行純量。正文可記錄理由和例外。 [內建規範格式](skills/coding-style/references/default-coding-style.md)
+
+修改專案規範後先用 `sync --dry-run` 預覽，再用 `sync` 更新 `.editorconfig` 管理區塊與 `eslint.naming.generated.js`，一起審查及提交。首次啟用 ESLint 時依輸出的相容範例更新既有 flat config。型別感知的命名選項只用在既有 ESLint 提供型別資訊的設定。正式審查前執行 `check` 與 `sync --check`。若驗收前有提交候選，先用 `git diff --cached` 核對索引內容。
 
 ## 開發中的規範提案
 
@@ -57,18 +71,19 @@ node scripts/sync.mjs --branch main
 
 ## 插件安裝
 
-兩套 marketplace 讀同一個 `skills/`。同一 agent 選一種安裝方式，避免重複出現同名技能。
+同一個 repo 的兩套 marketplace 提供 `agent-workflows` 技能插件。Claude Code 的同一個 marketplace 另提供選裝的 `coding-style-hooks`，啟用改檔後的排版／檢查及提交前的索引檢查。兩個插件可各自安裝。每個 agent 選擇直接安裝、連結或技能插件其中一種方式。
 
-- **Codex** 在此 repo 根目錄執行 `codex plugin marketplace add .`，在 Codex 的 `/plugins` 或桌面插件目錄選 Zokmi Workflows 並安裝 Agent Workflows。若從 Git 掛載 marketplace，可用 `codex plugin marketplace add zokmi/agent-workflows --ref v0.2.1`。用 `codex plugin marketplace upgrade zokmi-workflows` 更新設定的來源，新會話再確認技能。 [OpenAI 插件封裝與 marketplace](https://developers.openai.com/plugins/build/plugins)
+- **Codex** 在此 repo 根目錄執行 `codex plugin marketplace add .`，在 Codex 的 `/plugins` 或桌面插件目錄選 Zokmi Workflows 並安裝 Agent Workflows。若從 Git 掛載 marketplace，可用 `codex plugin marketplace add zokmi/agent-workflows --ref <ref>`，將 `<ref>` 換成已發布且包含 coding-style 的標籤或完整 commit SHA。用 `codex plugin marketplace upgrade zokmi-workflows` 更新設定的來源，新會話再確認技能。 [OpenAI 插件封裝與 marketplace](https://developers.openai.com/plugins/build/plugins)
 - **Claude Code** 在此 repo 根目錄執行 `claude plugin marketplace add .`、`claude plugin install agent-workflows@zokmi-workflows`。Git 遠端可用 `claude plugin marketplace add zokmi/agent-workflows`，固定版本可先 checkout 標籤再選本機目錄。更新本機 checkout 後，用 `claude plugin marketplace update zokmi-workflows`、`claude plugin update agent-workflows@zokmi-workflows` 並開新會話。 [Claude Code marketplace](https://code.claude.com/docs/en/plugins/create-marketplace)
 
-插件只載入技能。專案指令仍由專案的 AGENTS.md／CLAUDE.md 載入。原機 hooks、其他插件與憑證各依既有來源設定。新增安裝目標時，在安裝腳本加入目標名稱與技能目錄，再跑暫存安裝驗證。
+使用包含 coding-style 的版本時，先安裝技能並在新會話確認 `coding-style status` 與 `check`。若要啟用 Claude hooks，先依 [本機切換步驟](docs/migration.md#claude-hooks-正式環境切換) 核對舊 hook，再到每個確認可信任、要啟用 hooks 的工作區執行 `claude plugin install coding-style-hooks@zokmi-workflows --scope local`，並從該工作區開新會話。更新同一個 marketplace 後，在已啟用的工作區執行 `claude plugin update coding-style-hooks@zokmi-workflows --scope local`。Hook 插件的 Node exec form 需要 Claude Code 2.1.139 或更新版本。專案指令由各專案的 AGENTS.md／CLAUDE.md 載入。安裝器自動發現 `skills/*/SKILL.md`。 [Hook 觸發與放行條件](docs/claude-hooks.md)
 
 ## 驗證與發布
 
 ```sh
 node --test
 claude plugin validate .
+claude plugin validate ./plugins/coding-style-hooks
 ```
 
-[GitHub Actions](.github/workflows/release.yml) 在 Windows、macOS 和 Linux 跑安裝、同步及發布封裝測試。發布前同步更新三份插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。三平台測試通過後才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。
+[GitHub Actions](.github/workflows/release.yml) 在 Windows、macOS 和 Linux 跑安裝、同步及發布封裝測試。發布前同步更新插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。三平台測試通過後才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。

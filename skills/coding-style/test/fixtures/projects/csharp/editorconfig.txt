@@ -1,0 +1,6 @@
+root = false
+[*]
+indent_size = 4
+
+[*.cs]
+dotnet_naming_rule.team_fields.severity = error

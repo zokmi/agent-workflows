@@ -1,0 +1,2 @@
+import { codingStyleNaming } from './eslint.naming.generated.js';
+export default [codingStyleNaming({ typed: true })];

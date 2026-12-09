@@ -18,20 +18,61 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
       - run: node --test
+      - name: Verify the bundled coding-style core
+        run: node scripts/vendor-core.mjs --check
+  verify-core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '20'
+      - name: Test the coding-style core and plugin layout
+        run: >-
+          node --test
+          skills/coding-style/test/markdown.test.mjs
+          skills/coding-style/test/git-mode.test.mjs
+          skills/coding-style/test/config-loader.test.mjs
+          skills/coding-style/test/writers.test.mjs
+          skills/coding-style/test/checkers.test.mjs
+          skills/coding-style/test/cli.test.mjs
+          plugins/coding-style-hooks/test/post-edit.test.mjs
+          plugins/coding-style-hooks/test/commit-gate.test.mjs
+          tests/vendor-core.test.mjs
+          tests/plugin-layout.test.mjs
+  verify-claude:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - name: Install Claude Code 2.1.339
+        id: install-claude
+        run: npm install --global @anthropic-ai/claude-code@2.1.339
+      - name: Validate the Claude marketplace and agent-workflows plugin
+        run: claude plugin validate --json .
+      - name: Validate the coding-style-hooks plugin
+        if: ${{ !cancelled() && steps.install-claude.outcome == 'success' }}
+        run: claude plugin validate --json plugins/coding-style-hooks
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: verify
+    needs: [verify, verify-core, verify-claude]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
       - name: Package and publish the verified tag

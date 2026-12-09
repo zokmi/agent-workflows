@@ -1,0 +1,2 @@
+const fs = require('node:fs');
+fs.writeFileSync(process.argv.at(-1), 'const wrongFlag: boolean = true;\n');
