@@ -1,6 +1,6 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用三個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用四個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
 
 ## 安裝指定版本
 
@@ -56,6 +56,14 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 開發、除錯或審查時，若發現有證據支持、值得跨專案採用的規則，`development-workflow` 會引導 agent 叫用 `propose-workflow-rule`。你也可以直接叫用它。Agent 先查既有規範與提案，再提供建議條文、適用範圍、目標檔案，以及預定開 PR 的 repo，請你決定是否採用。
 
 你明確同意條文與發送 PR 後，agent 才在共用 repo 的獨立分支修改規範、執行適用審查並開 PR，回報連結供維護者審核。若你要求改寫，agent 會再確認新版條文。若你拒絕或尚未回覆，原開發工作可繼續，規範提案不寫入、不送出。
+
+## 健檢工作流與產生子代理
+
+`agent-roster` 先執行 `detect` 與 `audit`：讀取 Claude Code 設定與插件安裝紀錄，列出已安裝的插件、技能、子代理與指令，再比對使用者與專案的 `CLAUDE.md`、`AGENTS.md`（含 `@` 匯入）及技能說明檔中的引用。結果分為找不到、插件已停用、沒有接上工作流、插件未被引用與同名重複定義。Agent 逐項確認並排除誤判後提出修正：共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。判讀方式見 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)。
+
+接著依偵測結果，從 [範本清單](skills/agent-roster/references/catalog.md) 挑出適用的子代理。通用範本寫入 `~/.claude/agents/`，包括獨立唯讀審核者、截圖核對者，以及 SDD 的實作者與審查者。專案層級範本先依 [探測步驟](skills/agent-roster/references/project-probe.md) 取得附路徑佐證的事實，再產生後端風險檢查、前端一致性檢查與 SQL 腳本審查，寫入 `<Git 根>/.claude/agents/`。
+
+寫入前，agent 會列出每個檔案的狀態：WouldInstall、Unchanged、WouldUpdate、Newer 或 Conflict，取得你的同意後才以 `install` 子命令寫入；路徑含連結時拒絕寫入。健檢只讀取家目錄與專案根目錄內的本機檔案，專案與插件中指向外部或遠端共享的連結一律略過。審查型子代理不授予 Edit、Write 等檔案寫入工具，但保留 Bash 讀取差異與執行測試，改檔限制由子代理本文約束。產生的檔案帶有管理標記與內容雜湊，可用 `node "<已安裝技能目錄>/agent-roster/bin/agent-roster.mjs" inspect <檔案>` 查看是否被手動修改過。手寫或已修改的檔案一律保留。Codex 只輸出產生的內容，不寫檔。Claude Code 直接安裝時用 `/agent-roster`，插件安裝時用 `/agent-workflows:agent-roster`。
 
 ## 手動同步 checkout
 
