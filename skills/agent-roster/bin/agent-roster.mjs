@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { assertSafeDestination, installAgent } from '../lib/install.mjs';
 import { detect } from '../lib/inventory.mjs';
 import { agentName, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
-import { audit, discoverFiles } from '../lib/workflow-audit.mjs';
+import { audit, discoverFiles, pluginSkillDocs } from '../lib/workflow-audit.mjs';
 
 const usage = `用法：
   agent-roster stamp <候選檔>              將內容雜湊寫入候選檔的管理標記
@@ -112,7 +112,7 @@ function run(argv) {
   if (command === 'audit') {
     const options = scanOptions(args);
     const inventory = detect(options);
-    const report = audit(inventory, discoverFiles(options), options.available);
+    const report = audit(inventory, discoverFiles(options), options.available, pluginSkillDocs(inventory));
     console.log(JSON.stringify({ agent: options.agent, home: options.home, project: options.project ?? null, ...report }, null, 2));
     return 0;
   }
