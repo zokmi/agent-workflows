@@ -10,12 +10,12 @@
 git clone https://github.com/zokmi/agent-workflows.git
 Set-Location agent-workflows
 git fetch --tags
-git switch --detach v0.1.0
+git switch --detach v0.1.1
 pwsh -NoProfile -File ./Install-Skills.ps1 -Preview
 pwsh -NoProfile -File ./Install-Skills.ps1
 ```
 
-`v0.1.0` 為首版標籤。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。Windows PowerShell 5.1 使用 `powershell.exe -NoProfile -File`。
+`v0.1.1` 為首個發布版本。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。Windows PowerShell 5.1 使用 `powershell.exe -NoProfile -File`。
 
 - `-Agent Codex` 寫入 `~/.agents/skills/`，`-Agent ClaudeCode` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `-InstallRoot <路徑>` 指定代替家目錄的根。預覽回報 WouldInstall、Unchanged 或 Conflict，完全相同的安裝重跑為 Unchanged。
@@ -41,13 +41,13 @@ pwsh -NoProfile -File ./Sync-Workflows.ps1 -Branch main
 
 同步驗證 origin、當前分支與工作樹，fetch 後只允許 fast-forward。遇到未提交內容、分支分岔或遠端無法取得時，以非零退出。若改用 SSH clone，可明確指定 `-ExpectedOrigin` 為該可信 URL。需要固定版本的裝置使用前節的指定 Git 版本。
 
-依 [排程範例](docs/scheduling.md) 設定 Windows、macOS 或 Linux 定期更新。同步會更新 checkout 中的 AGENTS.md，已合併進各專案的版本依前節維護。
+依 [排程範例](docs/scheduling.md) 設定 Windows、macOS 或 Linux 定期更新。若 agent 的沙箱限制連結指向的 checkout，將該 checkout 納入允許讀取的範圍，或使用副本／插件安裝。同步會更新 checkout 中的 AGENTS.md，已合併進各專案的版本依前節維護。
 
 ## 插件安裝
 
 兩套 marketplace 讀同一個 `skills/`。同一 agent 選一種安裝方式，避免重複出現同名技能。
 
-- **Codex** 在此 repo 根目錄執行 `codex plugin marketplace add .`，在 Codex 的 `/plugins` 或桌面插件目錄選 Zokmi Workflows 並安裝 Agent Workflows。若從 Git 掛載 marketplace，可用 `codex plugin marketplace add zokmi/agent-workflows --ref v0.1.0`。用 `codex plugin marketplace upgrade zokmi-workflows` 更新設定的來源，新會話再確認技能。 [OpenAI 插件封裝與 marketplace](https://developers.openai.com/plugins/build/plugins)
+- **Codex** 在此 repo 根目錄執行 `codex plugin marketplace add .`，在 Codex 的 `/plugins` 或桌面插件目錄選 Zokmi Workflows 並安裝 Agent Workflows。若從 Git 掛載 marketplace，可用 `codex plugin marketplace add zokmi/agent-workflows --ref v0.1.1`。用 `codex plugin marketplace upgrade zokmi-workflows` 更新設定的來源，新會話再確認技能。 [OpenAI 插件封裝與 marketplace](https://developers.openai.com/plugins/build/plugins)
 - **Claude Code** 在此 repo 根目錄執行 `claude plugin marketplace add .`、`claude plugin install agent-workflows@zokmi-workflows`。Git 遠端可用 `claude plugin marketplace add zokmi/agent-workflows`，固定版本可先 checkout 標籤再選本機目錄。更新本機 checkout 後，用 `claude plugin marketplace update zokmi-workflows`、`claude plugin update agent-workflows@zokmi-workflows` 並開新會話。 [Claude Code marketplace](https://code.claude.com/docs/en/plugins/create-marketplace)
 
 插件只載入技能。專案指令仍由專案的 AGENTS.md／CLAUDE.md 載入。原機 hooks、其他插件與憑證各依既有來源設定。新增安裝目標時，在安裝腳本加入目標名稱與技能目錄，再跑暫存安裝驗證。

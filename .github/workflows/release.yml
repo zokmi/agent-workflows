@@ -1,6 +1,7 @@
 name: Verify and publish
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
     tags: ['v*']

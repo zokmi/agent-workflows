@@ -20,6 +20,12 @@ try {
     Invoke-FixtureGit -C $upstream add .
     Invoke-FixtureGit -C $upstream -c user.name=Fixture -c user.email=fixture@example.invalid commit -m initial
     Invoke-FixtureGit clone $upstream $target
+    try {
+        & $sync -Repository (Join-Path $target 'skills') -Branch main -ExpectedOrigin $upstream
+        throw 'Expected nested directory to fail.'
+    } catch {
+        if ($_ -notmatch 'Repository must be the checkout root') { throw }
+    }
     $result = & (Join-Path $target 'Install-Skills.ps1') -InstallRoot $installRoot -Link
     if (@($result | Where-Object Status -eq 'Installed').Count -ne 2) { throw 'Linked install failed.' }
     $result = & (Join-Path $target 'Install-Skills.ps1') -InstallRoot $installRoot -Link

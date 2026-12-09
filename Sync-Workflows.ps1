@@ -16,8 +16,8 @@ function Invoke-RepositoryGit {
     $output
 }
 
-$top = Invoke-RepositoryGit rev-parse --show-toplevel
-if ([IO.Path]::GetFullPath($top) -ne [IO.Path]::GetFullPath($repo)) {
+# Git computes the prefix after resolving platform-specific path aliases.
+if (Invoke-RepositoryGit rev-parse --show-prefix) {
     throw 'Repository must be the checkout root.'
 }
 Invoke-RepositoryGit check-ref-format "refs/heads/$Branch"
