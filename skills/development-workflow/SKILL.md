@@ -15,6 +15,19 @@ description: 開發新需求、修正臭蟲或資安問題時使用，從工單�
 6. **驗收**。依 `bdd-skills:bdd-local-test` 固定候選、環境及本輪範圍。臭蟲／資安修正驗受影響情境，依風險擴大。瀏覽器先讀 [bdd-browser-testing.md](references/bdd-browser-testing.md)。資安修正執行適用的套件與機密掃描。缺整合時可用專案既有 Playwright CLI、授權的 API／測試 DB 或人工核對，按情境記錄預期、實際、候選與證據。列出未驗項，依 BDD 技能的閘門處理阻塞。
 7. **收尾**。用 `superpowers:verification-before-completion` 確認新鮮證據，依 `superpowers:finishing-a-development-branch` 和使用者授權整合。交付前確認最終候選的審查仍有效。要寫 Redmine 時先讀 [redmine-waf.md](references/redmine-waf.md) 及已安裝的工單規範／`redmine:redmine-issue-writing`；只依授權發布註記及附圖。有驗收回寫時，按驗收項逐項交付已驗、未驗及附件，依 `bdd-skills:bdd-issue-reply-audit` 核對已刊登的結果。缺寫入工具時提供可貼上的內容。
 
+## 子代理派工
+
+環境已有 `agent-roster` 產生的同名子代理時，依下表派工。子代理不存在（例如 Codex）時，改派通用代理，臨時指示須交代相同的範圍、唯讀界線與回報格式。
+
+| 步驟 | 子代理 | 交代內容 |
+| --- | --- | --- |
+| 4. SDD 實作 | `sdd-implementer` | 一個任務一個實作者；附任務全文、工作目錄、可寫入範圍與測試指令，提交延至必做審查完成 |
+| 4. SDD 審查 | `sdd-reviewer` | 每個任務先跑 spec 模式，通過後跑 quality 模式；附任務原文與 base..head |
+| 5～7. 獨立審核 | `readonly-auditor` | BDD 情境、實測報告與已刊登工單註記的獨立審核，以及缺審查技能時的等效審查；附審核依據、候選版本與範圍，不附作者結論 |
+| 7. 上傳截圖前 | `screenshot-verifier` | 附圖片路徑與每張要證明的說明；全部 PASS 才上傳或附入報告 |
+
+專案層級子代理（`<Git 根>/.claude/agents/`）依專案指令的觸發條件派出，與第 5 步的審查平行執行。
+
 ## 審查能力的替代
 
 使用原技能或已授權的等效唯讀流程。一般程式審查可用獨立 reviewer 核對差異、呼叫者、契約、風險與測試，附檔案行號和發現處置。資安審查覆蓋 [security.md](references/security.md) 的適用項目；ISO 27001 審查須具控制項對照與逐項證據；BDD 審核須由未參與撰寫的 reviewer 依插件規則核對需求、標籤、斷言、覆蓋與 lint。掃描、測試及工具呼叫紀錄各自提供部分證據。缺乏等效能力或獨立審核者時，列出每個缺項、原因與候選，保留待審狀態。
