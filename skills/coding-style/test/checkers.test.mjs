@@ -110,7 +110,9 @@ test('以實際檔案路徑回報的工具診斷保留工作根相對路徑', t 
   put(physical, 'eslint.config.mjs', '');
   put(physical, 'node_modules/eslint/package.json', '{"bin":"bin.cjs"}');
   put(physical, 'node_modules/eslint/bin.cjs', '');
-  const dotnet = lintDotnet({ root, files: ['src/Foo.cs'], run(_exe, args) {
+  const dotnet = lintDotnet({ root, files: ['src/Foo.cs'], run(_exe, args, options) {
+    assert.equal(options?.cwd, realpathSync.native(join(physical, 'src')));
+    assert.equal(args[2], realpathSync.native(join(physical, 'src', 'Project.csproj')));
     const report = args[args.indexOf('--report') + 1];
     const change = { LineNumber: 2, CharNumber: 3, DiagnosticId: 'IDE1006' };
     put(report, 'format-report.json', JSON.stringify([cs, outside].map(path => ({
@@ -136,7 +138,7 @@ test('跨行大括號與可確定的區域函式', () => {
 });
 
 test('SDK 可用時驗證實際 IDE1006 報告', { timeout:180000 }, t=>{
-  const root = sandbox(t);
+  const root = realpathSync.native(sandbox(t));
   const env = {HOME:root,USERPROFILE:root,CODING_STYLE_USER_FILE:join(root,'user.md'),CLAUDE_PLUGIN_DATA:join(root,'plugin'),
     DOTNET_CLI_HOME:root,DOTNET_NOLOGO:'1',DOTNET_CLI_TELEMETRY_OPTOUT:'1',NUGET_PACKAGES:join(root,'packages')};
   const run = /** @type {typeof runTool} */ ((cmd,args,options)=>runTool(cmd,args,{...options,env}));
@@ -147,12 +149,22 @@ test('SDK 可用時驗證實際 IDE1006 報告', { timeout:180000 }, t=>{
   put(root,'NuGet.Config','<configuration><packageSources><clear /></packageSources></configuration>');
   put(root,'Fixture.csproj','<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');
   const file = put(root,'Fixture.cs','public class Fixture { private int BadField; }');
-  put(root,'.editorconfig',['root = true','','[*.cs]','dotnet_naming_rule.fields.symbols = fields','dotnet_naming_rule.fields.style = prefix','dotnet_naming_rule.fields.severity = warning',
+  put(root,'.editorconfig',['root = true','','[*.cs]','dotnet_diagnostic.IDE1006.severity = warning',
+    'dotnet_naming_rule.fields.symbols = fields','dotnet_naming_rule.fields.style = prefix','dotnet_naming_rule.fields.severity = warning',
     'dotnet_naming_symbols.fields.applicable_kinds = field','dotnet_naming_symbols.fields.applicable_accessibilities = private',
     'dotnet_naming_style.prefix.required_prefix = _','dotnet_naming_style.prefix.capitalization = camel_case'].join('\n'));
   assert.equal(run('dotnet',['restore','Fixture.csproj','--configfile','NuGet.Config'],{cwd:root,timeoutMs:30000}).exitCode,0);
-  const result = lintDotnet({root,files:[file],run});
-  assert.ok(result.diagnostics.some(d=>d.rule==='IDE1006' && d.path==='Fixture.cs'), result.notices.join('\n'));
+  let observation = '';
+  const result = lintDotnet({root,files:[file],run(cmd,args,options) {
+    const response = run(cmd,args,options);
+    const report = join(args[args.indexOf('--report') + 1], 'format-report.json');
+    const output = existsSync(report) ? readFileSync(report, 'utf8').slice(0, 2000) : '無報告';
+    observation = ['SDK ' + version, response.outcome + ' ' + response.exitCode, output,
+      response.stderr.toString().slice(0, 1200)].join('\n');
+    return response;
+  }});
+  assert.ok(result.diagnostics.some(d=>d.rule==='IDE1006' && d.path==='Fixture.cs'),
+    [...result.notices, observation].join('\n'));
 });
 test('共用套件 junction 的快取仍位於 worktree', t => {
   const root = sandbox(t), installed = sandbox(t);

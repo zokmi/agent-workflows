@@ -150,10 +150,13 @@ export function lintEslint({files,root,run=runTool,cacheLocation,omissions}) {
 export function lintDotnet({files,root,run=runTool,allowRestore=false,omissions}) {
   const result = empty();
   for (const group of groups({files,root,omissions},'dotnet',result)) {
-    const temp = mkdtempSync(join(tmpdir(),'style-report-'));
+    const temp = mkdtempSync(join(realpathSync.native(tmpdir()), 'style-report-'));
     try {
-      const args = ['format','style',group.entry,...(allowRestore ? [] : ['--no-restore']),'--verify-no-changes','--severity','info','--include',...group.files.map(f=>relative(group.dir,f)),'--report',temp];
-      const response = run('dotnet',args,{cwd:group.dir,timeoutMs:120000});
+      // Roslyn 以實體路徑載入文件；專案參數也使用相同前綴，讓 EditorConfig 生效。
+      const directory = realpathSync.native(group.dir);
+      const project = join(directory, relative(group.dir, group.entry));
+      const args = ['format','style',project,...(allowRestore ? [] : ['--no-restore']),'--verify-no-changes','--severity','info','--include',...group.files.map(f=>relative(group.dir,f)),'--report',temp];
+      const response = run('dotnet',args,{cwd:directory,timeoutMs:120000});
       if (response.outcome!=='exited' || ![0,2].includes(response.exitCode??-1)) {
         result.notices.push(failed('dotnet format style',response)); continue;
       }
