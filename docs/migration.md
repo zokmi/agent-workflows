@@ -17,8 +17,16 @@
 
 ## 核對差異
 
-- `~/.codex/AGENTS.md` 的 SQL 規範已納入共用檔。Redmine 本機撰寫指令轉為條件式整合，缺本機指南時依實際可用的 Redmine 技能。RTK、Claude 子代理模型偏好、Orca、Herdr 與 formatter 各自在原環境管理。
+- `~/.codex/AGENTS.md` 的 SQL 規範已納入共用檔。Redmine 本機撰寫指令轉為條件式整合，缺本機指南時依實際可用的 Redmine 技能。RTK、Claude 子代理模型偏好、Orca、Herdr 各自在原環境管理。Claude 選裝的 post-edit 可接替原有排版 hook。
 - 原指南要求首次提交前並行做審查，全域 Claude 指令另要求交付前覆核。共用規範保留兩個時點。Hook 觸發範圍見 [核對紀錄](claude-hooks.md)。
 - Claude 官方 `code-review` 有安裝紀錄但在全域設定明示停用。Codex 有 `code-review:code-review`，ISO 技能位於 Claude 使用者技能目錄。`security-guidance` 提供背景審查，能否獨立叫用 `security-review` 依執行環境確認。
 - Claude 使用原生 worktree，其他 agent 依其工作區與專案規範。BDD 舊指南提及的未提交本機腳本與舊服務地址已移除，改用實際安裝的 BDD 技能與本輪環境。
 - `agent-orchestration`、`/agent_run`、`agent_guard.py` 已停止使用。舊 `agent-workflow` plugin 於 2026-11-18 移除，舊角色及狀態機只供歷史追溯。
+
+
+## Claude hooks 正式環境切換
+
+1. 在正式安裝前核對目前 Claude 全域與專案設定的重疊項，將結果交使用者確認。舊 `auto-format.js` 的 PostToolUse 排版與新插件的 `post-edit` 重疊。原有提交單號、提交審查、push 審查、worktree 檢查與 `security-guidance` 按各自用途保留。 [Hook 核對紀錄](claude-hooks.md)
+2. 取得同意後，先將 `~/.claude/settings.json` 備份為 `~/.claude/settings.json.bak-coding-style`，再移除 `auto-format.js` 的 PostToolUse 設定，保留腳本。
+3. 正式發布後，依 README 預覽兩個 agent 的技能升級並核對重跑為 `Unchanged`。確認技能與 CLI 可用後，在每個確認可信任、要啟用 hooks 的工作區執行 `claude plugin install coding-style-hooks@zokmi-workflows --scope local`，並從該工作區開新會話。若先前使用使用者範圍安裝，先以 `claude plugin uninstall coding-style-hooks@zokmi-workflows --scope user` 移除該安裝。 [安裝與驗證](../README.md#插件安裝)
+4. 合併後依使用者指示將主 checkout fast-forward 到核准版本，讓全域 `CLAUDE.md` 匯入新版 AGENTS。

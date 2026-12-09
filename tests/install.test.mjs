@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
 import { glob, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -29,10 +30,14 @@ async function fixture(t) {
 
 /** 直接走 CLI，以實際的退出碼和輸出檢查使用者操作。 */
 function install(root, ...args) {
-  return exec(process.execPath, [installer, '--install-root', root, ...args]);
+  const env = { ...process.env, HOME: root, USERPROFILE: root,
+    CODING_STYLE_USER_FILE: join(root, '.config', 'agent-workflows', 'coding-style.md'),
+    CLAUDE_PLUGIN_DATA: join(root, 'plugin-data'),
+  };
+  return exec(process.execPath, [installer, '--install-root', root, ...args], { env });
 }
 
-test('預覽、安裝兩個技能到兩個代理、逐檔比對與重跑', async t => {
+test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async t => {
   const root = await fixture(t);
   assert.ok(releasedSkills.includes(skill));
   assert.ok(releasedSkills.includes(proposal));
@@ -134,3 +139,57 @@ test('並行安裝時每個技能各發布一次並可重跑', async t => {
   assert.equal(rerun.stdout.match(/\tUnchanged\t/g)?.length, releasedSkills.length);
   assert.deepEqual((await readdir(join(root, '.agents', 'skills'))).sort(), releasedSkills);
 });
+
+for (const mode of ['copy', 'link']) {
+  test(`coding-style 以 ${mode} 安裝至兩個 agent，保留個人規範與本機衝突`, async t => {
+    const root = await fixture(t);
+    const home = join(root, 'home');
+    const project = join(root, 'project');
+    const personal = join(home, '.config', 'agent-workflows', 'coding-style.md');
+    const data = join(root, 'plugin-data');
+    const args = mode === 'link' ? ['--link'] : [];
+    const agents = ['.agents', '.claude'];
+    await mkdir(dirname(personal), { recursive: true });
+    await mkdir(project);
+    await writeFile(personal, '---\ncsharp:\n  exclude: ["**/*.sample.cs"]\n---\n');
+    const before = createHash('sha256').update(await readFile(personal)).digest('hex');
+    const env = { ...process.env, HOME: home, USERPROFILE: home, CODING_STYLE_USER_FILE: personal, CLAUDE_PLUGIN_DATA: data };
+    const options = { cwd: project, env };
+    await writeFile(join(project, 'Order.cs'), 'public class Order {}\n');
+
+    const preview = await install(home, ...args, '--preview');
+    const installed = await install(home, ...args);
+    const rerun = await install(home, ...args);
+    for (const agent of agents) {
+      const destination = join(home, agent, 'skills', 'coding-style');
+      assert.ok(preview.stdout.includes(`\tWouldInstall\t${destination}`));
+      assert.ok(installed.stdout.includes(`\tInstalled\t${destination}`));
+      assert.ok(rerun.stdout.includes(`\tUnchanged\t${destination}`));
+      assert.equal((await lstat(destination)).isSymbolicLink(), mode === 'link');
+      if (mode === 'link') {
+        assert.equal(await realpath(destination), await realpath(join(skills, 'coding-style')));
+      }
+      const entry = join(destination, 'bin', 'coding-style.mjs');
+      const status = await exec(process.execPath, [entry, 'status'], options);
+      assert.match(status.stdout, /模式　通用/);
+      assert.ok(status.stdout.includes('個人　已找到　' + personal));
+      const check = await exec(process.execPath, [entry, 'check', '--json', 'Order.cs'], options);
+      assert.deepEqual(JSON.parse(check.stdout).diagnostics, []);
+      assert.deepEqual(JSON.parse(check.stdout).files, ['Order.cs']);
+    }
+    assert.equal(createHash('sha256').update(await readFile(personal)).digest('hex'), before);
+
+    const conflictHome = join(root, 'other-home');
+    for (const agent of agents) {
+      const file = join(conflictHome, agent, 'skills', 'coding-style', 'SKILL.md');
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, 'local style');
+    }
+    await assert.rejects(install(conflictHome, ...args), error =>
+      error.code === 1 && agents.every(agent =>
+        error.stderr.includes(`\tConflict\t${join(conflictHome, agent, 'skills', 'coding-style')}`)));
+    for (const agent of agents) {
+      assert.equal(await readFile(join(conflictHome, agent, 'skills', 'coding-style', 'SKILL.md'), 'utf8'), 'local style');
+    }
+  });
+}

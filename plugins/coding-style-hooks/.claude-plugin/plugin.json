@@ -1,0 +1,7 @@
+{
+  "name": "coding-style-hooks",
+  "version": "0.2.2",
+  "author": { "name": "zokmi" },
+  "license": "Apache-2.0",
+  "description": "在編輯與提交時套用程式碼風格檢查。"
+}

@@ -1,0 +1,12 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const files = process.argv.slice(process.argv.indexOf('--') + 1);
+const typed = fs.readFileSync(path.join(process.cwd(), 'types.ts'), 'utf8').includes('= boolean');
+const report = files.map(filePath => ({
+  filePath,
+  messages: path.basename(filePath) === 'app.ts' && typed
+    ? [{severity: 2, ruleId: 'fixture/typed-naming', line: 2, column: 7}]
+    : [],
+}));
+process.stdout.write(JSON.stringify(report));
+process.exitCode = report.some(item => item.messages.length) ? 1 : 0;

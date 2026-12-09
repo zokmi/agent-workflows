@@ -1,0 +1,8 @@
+{
+  "type": "commonjs",
+  "scripts": {
+    "lint": "ng lint",
+    "lint:custom": "node arbitrary-lint-script.js"
+  },
+  "devDependencies": { "eslint": "^9.0.0", "@angular/cli": "^20.0.0" }
+}

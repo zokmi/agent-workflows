@@ -11,12 +11,19 @@ export async function createArtifacts(repo, tag, output) {
   if (!/^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(tag)) {
     throw new Error('Expected a version tag such as v1.2.3.');
   }
-  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+  /** 讀取發布來源的 Git 資料，失敗時由呼叫端輸出診斷。 */
+  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: 'pipe' });
   const revision = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`).trim();
   if (revision !== git('rev-parse', 'HEAD').trim()) {
     throw new Error(`Tag ${tag} does not match HEAD.`);
   }
-  for (const file of ['plugin.json', '.codex-plugin/plugin.json', '.claude-plugin/plugin.json']) {
+  const manifests = [
+    'plugin.json',
+    '.codex-plugin/plugin.json',
+    '.claude-plugin/plugin.json',
+    'plugins/coding-style-hooks/.claude-plugin/plugin.json',
+  ];
+  for (const file of manifests) {
     const { version } = JSON.parse(git('show', `${revision}:${file}`));
     if (version !== tag.slice(1)) throw new Error(`Version in ${file} does not match ${tag}.`);
   }

@@ -9,6 +9,11 @@
       "name": "agent-workflows",
       "source": "./",
       "description": "Shared development, review, and verification workflow."
+    },
+    {
+      "name": "coding-style-hooks",
+      "source": "./plugins/coding-style-hooks",
+      "description": "在編輯與提交時套用程式碼風格檢查。"
     }
   ]
 }

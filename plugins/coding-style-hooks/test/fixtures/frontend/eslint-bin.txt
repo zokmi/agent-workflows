@@ -1,0 +1,10 @@
+const fs = require('node:fs');
+const filePath = process.argv.at(-1);
+if (process.argv.includes('--cache-location')) {
+  fs.writeFileSync(process.argv[process.argv.indexOf('--cache-location') + 1], 'fixture cache');
+}
+const messages = fs.readFileSync(filePath, 'utf8').includes('wrongFlag')
+  ? Array.from({length: 23}, (_, i) => ({line: 1, column: i + 1, severity: 2, ruleId: 'fixture/naming'}))
+  : [];
+process.stdout.write(JSON.stringify([{filePath, messages}]));
+process.exitCode = messages.length > 0 ? 1 : 0;

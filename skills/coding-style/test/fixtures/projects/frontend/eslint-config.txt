@@ -1,0 +1,2 @@
+const { codingStyleNaming } = require('./eslint.naming.generated.js');
+module.exports = [codingStyleNaming()];

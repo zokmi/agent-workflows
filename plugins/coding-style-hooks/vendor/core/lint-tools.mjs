@@ -1,0 +1,195 @@
+// @ts-check
+import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { isWithin, packageBin, parents, scopedFile } from './formatter.mjs';
+import { normalizeGlobPath } from './glob.mjs';
+import { runTool } from './runner.mjs';
+/** @typedef {import('./reporter.mjs').CheckResult} CheckResult */
+/** @typedef {import('./light-checker.mjs').Diagnostic} Diagnostic */
+/** @typedef {{files:string[],root:string,run?:typeof runTool,omissions?:ReadonlyMap<string,string>}} Options */
+const flatConfigs = ['js','mjs','cjs','ts','mts','cts'].map(ext=>'eslint.config.'+ext);
+
+/** 建立當次工具結果。 @returns {CheckResult} */
+function empty() { return {diagnostics:[],notices:[],files:[]}; }
+/** 確認快取最靠近的已存在上層仍在工作根範圍內。 @param {string} root @param {string} file */
+function cacheAllowed(root,file) {
+  if (!isWithin(root,file)) return false;
+  let dir = file;
+  while (!lstatSync(dir,{throwIfNoEntry:false}) && dir!==dirname(dir)) dir = dirname(dir);
+  try { return isWithin(realpathSync.native(root),realpathSync.native(dir)); } catch { return false; }
+}
+/**
+ * 索引未重建的項目位於本專案，或設定與受測檔直接引用該項目時，該組無法驗證。
+ * 根目錄下的獨立子模組依直接來源參照判斷，以保留同一 repo 其他專案的檢查。
+ * @param {string} root
+ * @param {{dir:string,entry:string,config:string,files:string[]}} group
+ * @param {ReadonlyMap<string,string>} omissions
+ */
+function missingDependency(root,group,omissions) {
+  const paths=[...omissions].map(([file,mode])=>({file,mode,absolute:resolve(root,file)}));
+  const local=paths.find(p=>isWithin(group.dir,p.absolute) &&
+    (group.dir!==root || p.mode!=='160000' || group.files.some(file=>dirname(file)!==root && isWithin(dirname(file),p.absolute))));
+  if (local) return local.file;
+  const inputs=new Set([...group.files,group.config||group.entry]);
+  for (const name of readdirSync(group.dir)) {
+    if (/^(?:tsconfig(?:\..+)?\.json|Directory\.Build\.(?:props|targets))$/i.test(name)) inputs.add(join(group.dir,name));
+  }
+  for (const input of inputs) {
+    const checked=scopedFile(root,input);
+    if (!checked) continue;
+    const source=readFileSync(checked,'utf8');
+    for (const [,literal] of source.matchAll(/["']([^"'\r\n]+)["']/g)) {
+      const target=resolve(dirname(input),literal.replace(/\\/g,'/'));
+      const missing=paths.find(p=>isWithin(p.absolute,target) || p.absolute.startsWith(target+'.'));
+      if (missing) return missing.file;
+    }
+  }
+}
+
+/** 依相同工具入口與設定分組，限於傳入的一般檔案。 @param {Options} options @param {'eslint'|'dotnet'} tool @param {CheckResult} result */
+function groups({files,root,omissions},tool,result) {
+  /** @type {Map<string,{dir:string,entry:string,config:string,files:string[]}>} */
+  const all = new Map();
+  for (const input of new Set(files)) {
+    const file = scopedFile(root,input);
+    if (!file || !(tool==='dotnet' ? /\.cs$/i : /\.(?:[cm]?[jt]sx?|html)$/i).test(file)) continue;
+    let dir,entry,config = '';
+    if (tool === 'eslint') {
+      for (const parent of parents(root,file)) {
+        const selected = flatConfigs.find(name => scopedFile(root, join(parent, name)));
+        if (selected) { config = join(parent, selected); dir = parent; break; }
+      }
+      entry = packageBin(root,file,'eslint')?.path;
+    } else {
+      for (const d of parents(root,file)) {
+        const candidates = readdirSync(d).filter(n=>/\.(?:csproj|sln)$/i.test(n) && scopedFile(root,join(d,n)));
+        const projects = candidates.filter(n=>/\.csproj$/i.test(n));
+        const chosen = projects.length ? projects : candidates;
+        if (!chosen.length) continue;
+        if (chosen.length===1) {dir=d; entry=join(d,chosen[0]);}
+        break;
+      }
+    }
+    if (!dir || !entry) {
+      result.notices.push(normalizeGlobPath(relative(root,file))+'：'+(tool==='eslint'?'找不到適用的 ESLint 套件或 flat config。':'找不到可確定的 .NET 專案或方案。'));
+      continue;
+    }
+    const key = JSON.stringify([dir,entry]);
+    const group = all.get(key) ?? {dir,entry,config,files:[]};
+    if (!group.files.includes(file)) group.files.push(file);
+    all.set(key,group);
+  }
+  if (omissions?.size) {
+    for (const [key,group] of all) {
+      const missing=missingDependency(root,group,omissions);
+      if (missing) {
+        result.notices.push((relative(root,group.dir)||'.')+'：'+tool+' 相依的索引項目未重建，略過此專案：'+normalizeGlobPath(missing));
+        all.delete(key);
+      }
+    }
+  }
+  return all.values();
+}
+/** 取得有效來源位置，工具未提供時以首行首欄顯示。 @param {unknown} value */
+function coordinate(value) { return typeof value==='number' && Number.isInteger(value) && value>0 ? value : 1; }
+/** 為失敗提供可用的狀態摘要。 @param {string} name @param {import('./runner.mjs').ToolResult} r */
+function failed(name,r) {
+  const reasons = {missing:'缺少執行檔',failed:'啟動或輸出失敗',timeout:'執行逾時',exited:'結束碼 '+r.exitCode};
+  return name+' 無法完成檢查（'+reasons[r.outcome]+'）。';
+}
+/**
+ * 將工具回報的路徑對應回已驗證的工作檔，接受工具使用實體路徑的結果。
+ * @param {{dir:string,files:string[]}} group
+ * @param {string} reported
+ */
+function reportedFile(group, reported) {
+  const file = resolve(group.dir, reported);
+  if (group.files.includes(file)) return file;
+  return group.files.find(candidate => {
+    try { return relative(realpathSync.native(candidate), file) === ''; }
+    catch { return false; }
+  });
+}
+
+/** 解析專案 ESLint 的 JSON，保留訊息嚴重度，包含 HTML。 @param {Options & {cacheLocation?:string}} options @returns {CheckResult} */
+export function lintEslint({files,root,run=runTool,cacheLocation,omissions}) {
+  const result = empty();
+  for (const group of groups({files,root,omissions},'eslint',result)) {
+    const args = [group.entry,'--config',group.config,'--format','json'];
+    if (cacheLocation && cacheAllowed(root,resolve(root,cacheLocation))) args.push('--cache','--cache-location',resolve(root,cacheLocation));
+    args.push('--',...group.files);
+    const response = run(process.execPath,args,{cwd:group.dir,timeoutMs:30000});
+    if (response.outcome !== 'exited' || ![0,1].includes(response.exitCode??-1)) {
+      result.notices.push(failed('ESLint',response)); continue;
+    }
+    try {
+      const report = JSON.parse(response.stdout.toString());
+      if (!Array.isArray(report)) throw new Error();
+      let recognized = 0;
+      for (const item of report) {
+        if (typeof item?.filePath !== 'string' || !Array.isArray(item.messages)) throw new Error();
+        const file = reportedFile(group, item.filePath);
+        if (!file) continue;
+        const path = normalizeGlobPath(relative(root,file));
+        result.files.push(path);
+        for (const m of item.messages) {
+          if (![1,2].includes(m?.severity)) continue;
+          const rule = typeof m.ruleId === 'string' ? m.ruleId : m.fatal ? 'eslint/parse' : 'eslint';
+          result.diagnostics.push({path,line:coordinate(m.line),column:coordinate(m.column),rule,severity:m.severity===2?'error':'warning',message:'ESLint 回報 '+rule+'。',source:'ESLint'});
+          recognized++;
+        }
+      }
+      if ((response.exitCode===1 && !recognized) || group.files.some(f=>!result.files.includes(normalizeGlobPath(relative(root,f))))) throw new Error();
+    } catch { result.notices.push('ESLint JSON 報告無法完整判讀。'); }
+  }
+  return result;
+}
+
+/** 解析 dotnet format style 的暫存報告，使用明確嚴重度並合併重複項。僅隔離快照可選擇還原。 @param {Options & {allowRestore?:boolean}} options @returns {CheckResult} */
+export function lintDotnet({files,root,run=runTool,allowRestore=false,omissions}) {
+  const result = empty();
+  for (const group of groups({files,root,omissions},'dotnet',result)) {
+    const temp = mkdtempSync(join(realpathSync.native(tmpdir()), 'style-report-'));
+    try {
+      // Roslyn 以實體路徑載入文件；專案參數也使用相同前綴，讓 EditorConfig 生效。
+      const directory = realpathSync.native(group.dir);
+      const project = join(directory, relative(group.dir, group.entry));
+      const args = ['format','style',project,...(allowRestore ? [] : ['--no-restore']),'--verify-no-changes','--severity','info','--include',...group.files.map(f=>relative(group.dir,f)),'--report',temp];
+      const response = run('dotnet',args,{cwd:directory,timeoutMs:120000});
+      if (response.outcome!=='exited' || ![0,2].includes(response.exitCode??-1)) {
+        result.notices.push(failed('dotnet format style',response)); continue;
+      }
+      const report = scopedFile(temp,'format-report.json');
+      if (!report) {
+        if (response.exitCode===0) result.files.push(...group.files.map(f=>normalizeGlobPath(relative(root,f))));
+        else result.notices.push('dotnet format 缺少報告，無法判讀 IDE1006 等診斷。');
+        continue;
+      }
+      const data = JSON.parse(readFileSync(report,'utf8').replace(/^\uFEFF/,''));
+      if (!Array.isArray(data)) throw new Error();
+      const seen = new Set();
+      let uncertain = false;
+      for (const item of data) {
+        if (typeof item?.FilePath !== 'string' || !Array.isArray(item.FileChanges)) { uncertain=true; continue; }
+        const file = reportedFile(group, item.FilePath);
+        if (!file) continue;
+        const path = normalizeGlobPath(relative(root,file));
+        for (const change of item.FileChanges) {
+          const rule = change?.DiagnosticId;
+          if (typeof rule!=='string' || !/^[A-Za-z][A-Za-z0-9._-]*$/.test(rule)) {uncertain=true;continue;}
+          const line = coordinate(change.LineNumber), column = coordinate(change.CharNumber);
+          const key = JSON.stringify([path,line,column,rule]);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const severity = /^error$/i.test(change.Severity??'') || /^\s*error\b/i.test(change.FormatDescription??'') ? 'error' : 'warning';
+          result.diagnostics.push({path,line,column,rule,severity,message:'dotnet format style 回報 '+rule+'。',source:'dotnet format style'});
+        }
+      }
+      result.files.push(...group.files.map(f=>normalizeGlobPath(relative(root,f))));
+      if (uncertain || (response.exitCode===2 && !seen.size)) result.notices.push('dotnet format 報告含無法判讀的結果，請核對 IDE1006 等診斷。');
+    } catch { result.notices.push('dotnet format 暫存報告無法完整判讀。'); }
+    finally { rmSync(temp,{recursive:true,force:true}); }
+  }
+  return result;
+}

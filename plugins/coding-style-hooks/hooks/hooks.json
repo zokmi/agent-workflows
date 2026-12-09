@@ -1,0 +1,37 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/post-edit.mjs",
+              "${CLAUDE_PROJECT_DIR}"
+            ],
+            "timeout": 180
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "command": "node",
+            "type": "command",
+            "timeout": 180,
+            "if": "Bash(*git*commit*)",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/commit-gate.mjs",
+              "${CLAUDE_PROJECT_DIR}"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

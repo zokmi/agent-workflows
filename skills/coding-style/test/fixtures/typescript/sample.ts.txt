@@ -1,0 +1,12 @@
+export const MAX_COUNT = 3;
+const maxCount = 3;
+const MaxCount = 3;
+const READY: boolean = true;
+const isReady: boolean = true;
+function Load(BadParam: number) {
+    const BadLocal = 3;
+    const sample = `const Hidden = 2;`;
+}
+type badType = number;
+interface Order {}
+/* const Hidden = 3; */
