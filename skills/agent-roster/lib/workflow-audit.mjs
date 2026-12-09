@@ -102,6 +102,30 @@ export function discoverFiles({ home, project, extra = [], agent = 'claude' }) {
   return [...visited.values()];
 }
 
+/**
+ * 列出已啟用插件所提供技能的說明檔（SKILL.md 與 references/*.md），只用來判定使用者與專案項目是否已接上工作流。
+ * 已安裝的插件副本不能直接修改，因此這些檔案內的失效引用不回報。插件內容不可信，
+ * 以插件安裝目錄為範圍讀取，不跟隨指向範圍外或遠端的連結。
+ * @param {Inventory} inventory detect() 的結果
+ * @returns {string[]} 展開連結後的實際路徑
+ */
+export function pluginSkillDocs(inventory) {
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  for (const plugin of inventory.plugins) {
+    if (!plugin.enabled) continue;
+    const reader = createReader(plugin.installPath);
+    const skills = inventory.items.filter((item) => item.type === 'skill' && item.source === `plugin:${plugin.id}`);
+    for (const skill of skills) {
+      for (const path of skillDirDocs(reader, dirname(skill.path))) {
+        const real = safeRealPath(path, [plugin.installPath]);
+        if (real && readText(real) !== undefined) files.set(pathKey(real), real);
+      }
+    }
+  }
+  return [...files.values()];
+}
+
 const tokenPattern = /`\/?([a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)?)`/g;
 const contextPattern = /叫用|技能|子代理|插件|派|skill|agent|plugin/i;
 
@@ -136,8 +160,10 @@ export function extractReferences(text, known, plugins = new Set()) {
  * @param {Inventory} inventory detect() 的結果
  * @param {string[]} files 工作流文件
  * @param {string[]} available 執行環境目前列出的技能與子代理名稱（含內建項目）
+ * @param {string[]} pluginFiles 已啟用插件的技能說明檔（見 pluginSkillDocs）；其中的引用只用於判定 unused，
+ *   不列入 findings、summary 與 unusedPlugins
  */
-export function audit(inventory, files, available = []) {
+export function audit(inventory, files, available = [], pluginFiles = []) {
   const builtins = new Set(available);
   /** @type {Map<string, { name: string, enabled: boolean }[]>} */
   const byName = new Map();
@@ -155,12 +181,15 @@ export function audit(inventory, files, available = []) {
   const known = new Set([...byName.keys(), ...builtins]);
   const pluginNames = new Set(inventory.plugins.map((plugin) => plugin.name));
 
-  /** @type {Reference[]} */
-  const references = [];
-  for (const file of files) {
+  /**
+   * 擷取並解析一批文件中的引用。
+   * @param {string[]} list 文件路徑
+   * @returns {Reference[]}
+   */
+  const collect = (list) => list.flatMap((file) => {
     const text = readText(file);
-    if (text === undefined) continue;
-    for (const { ref, line, text: content } of extractReferences(text, known, pluginNames)) {
+    if (text === undefined) return [];
+    return extractReferences(text, known, pluginNames).map(({ ref, line, text: content }) => {
       const matches = byName.get(ref) ?? [];
       const enabled = matches.filter((match) => match.enabled);
       /** @type {Reference['status']} */
@@ -168,18 +197,21 @@ export function audit(inventory, files, available = []) {
       if (enabled.length) status = 'ok';
       else if (builtins.has(ref)) status = 'builtin';
       else if (matches.length) status = 'disabled';
-      references.push({ ref, status, resolved: (enabled.length ? enabled : matches).map((match) => match.name), file, line, text: content });
-    }
-  }
+      return { ref, status, resolved: (enabled.length ? enabled : matches).map((match) => match.name), file, line, text: content };
+    });
+  });
+  const references = collect(files);
+  // 插件技能內的引用只證明項目已接上工作流；插件副本不能直接修改，不回報其中的失效引用。
+  const usage = [...references, ...collect(pluginFiles)];
 
   /**
-   * 判斷項目是否被自身定義以外的工作流文件引用；技能排除整個技能目錄（含 references），子代理只排除定義檔。
+   * 判斷項目是否被自身定義以外的工作流文件或已啟用插件的技能引用；技能排除整個技能目錄（含 references），子代理只排除定義檔。
    * @param {import('./inventory.mjs').Item} item
    */
   const isReferenced = (item) => {
     const own = pathKey(item.path);
     const ownDir = pathKey(dirname(item.path)) + sep;
-    return references.some((ref) => {
+    return usage.some((ref) => {
       const file = pathKey(ref.file);
       const isOwn = item.type === 'skill' ? file.startsWith(ownDir) : file === own;
       return ref.resolved.includes(item.name) && !isOwn;
@@ -197,6 +229,7 @@ export function audit(inventory, files, available = []) {
 
   return {
     files,
+    pluginFiles,
     findings: references.filter((ref) => ref.status === 'missing' || ref.status === 'disabled'),
     unused,
     unusedPlugins,

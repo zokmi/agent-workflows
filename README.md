@@ -59,7 +59,7 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 
 ## 健檢工作流與產生子代理
 
-`agent-roster` 用 `detect` 與 `audit` 盤點已安裝項目，並核對工作流文件引用。Claude Code 模式讀取插件、技能、子代理與指令。Codex 模式在兩個命令都加 `--agent codex`，檢查使用者及專案的 `AGENTS.md` 和 `.agents/skills`。健檢列出找不到、已停用、未被引用及重複定義的項目。Agent 確認結果後提出修正。共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)
+`agent-roster` 用 `detect` 與 `audit` 盤點已安裝項目，並核對工作流文件引用。Claude Code 模式讀取插件、技能、子代理與指令。Codex 模式在兩個命令都加 `--agent codex`，檢查使用者及專案的 `AGENTS.md` 和 `.agents/skills`。已啟用插件的技能說明只用來判定項目是否已接上工作流，不回報其中的失效引用。健檢列出找不到、已停用、未被引用及重複定義的項目。Agent 確認結果後提出修正。共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)
 
 接著依偵測結果，從 [範本清單](skills/agent-roster/references/catalog.md) 挑出適用的子代理。通用範本寫入 `~/.claude/agents/`，包括獨立唯讀審核者、截圖核對者，以及 SDD 的實作者與審查者。專案層級範本先依 [探測步驟](skills/agent-roster/references/project-probe.md) 取得附路徑佐證的事實，再產生後端風險檢查、前端一致性檢查與 SQL 腳本審查，寫入 `<Git 根>/.claude/agents/`。
 

@@ -9,7 +9,8 @@
 | 欄位 | 意義 |
 | --- | --- |
 | `findings` | 狀態為 `missing`（找不到）或 `disabled`（只存在於停用的插件）的引用，附檔案、行號與原文 |
-| `unused` | 使用者或專案層級的技能、子代理，沒有被自身定義檔以外的工作流文件引用 |
+| `unused` | 使用者或專案層級的技能、子代理，沒有被自身定義檔以外的工作流文件或已啟用插件的技能引用 |
+| `pluginFiles` | Claude Code 模式讀取的已啟用插件技能說明檔（`SKILL.md` 與 `references/*.md`）。其中的引用只用來判定 `unused`，不列入 `findings`、`summary` 與 `unusedPlugins`；插件副本不能直接修改，失效引用要回插件原始 repo 修正 |
 | `unusedPlugins` | 已啟用、提供技能或子代理，卻沒有任何項目被引用的插件；只提供 hooks、LSP 或 MCP 的插件不列入 |
 | `duplicates` | 同類型同名的項目出現在多個來源，例如使用者與專案層級都有同名子代理 |
 | `summary` | 各狀態的引用數；`builtin` 代表由執行環境提供、磁碟上沒有定義檔 |

@@ -16,7 +16,7 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 1. 把執行環境目前列出的技能與子代理名稱（含內建項目，例如系統提示中的可用技能與 Agent 類型清單）寫到暫存檔，每行一個。這份清單用來辨識磁碟上找不到定義檔的內建項目。
 2. 在目標專案的工作目錄執行 `agent-roster detect`。Claude Code 為預設環境，會列出插件、技能、子代理與指令。在 Codex 執行 `agent-roster detect --agent codex`，盤點使用者與專案 `.agents/skills` 的技能。不在 Git 專案內時，只檢查使用者層級。
 3. 沿用同一執行環境，執行 `agent-roster audit --available <暫存檔>` 或 `agent-roster audit --agent codex --available <暫存檔>`。Claude Code 模式讀取 `CLAUDE.md`、專案 `AGENTS.md` 與 `.claude/skills` 的說明檔。Codex 模式讀取 `~/.codex/AGENTS.md`、專案 `AGENTS.md` 與 `.agents/skills` 的說明檔。兩種模式都會追蹤指令文件的 `@` 匯入。要額外納入的文件用 `--file <路徑>` 指定。
-4. 回報 Codex 結果時，說明檔案盤點範圍是技能。可用的插件或子代理名稱若已由執行環境列出，可透過 `--available` 供引用比對。
+4. 回報 Codex 結果時，說明檔案盤點範圍是技能。Codex 模式不盤點插件，專案指令引用插件提供的技能時，只把執行環境目前實際列出的已啟用插件技能與子代理名稱寫進 `--available`，否則會誤報為 `missing`。這些名稱會被判為 `builtin`、不再核對是否存在，不可為了消除 `missing` 自行補上未列出的名稱。
 
 ## 2. 修正工作流
 

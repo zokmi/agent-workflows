@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { detect } from '../lib/inventory.mjs';
-import { audit, discoverFiles, extractReferences } from '../lib/workflow-audit.mjs';
+import { audit, discoverFiles, extractReferences, pluginSkillDocs } from '../lib/workflow-audit.mjs';
 
 const entry = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
 
@@ -165,6 +165,48 @@ test('audit 分出失效、停用、內建、未接上項目與未引用插件',
   assert.ok(result.findings.every((item) => item.line > 0 && item.text));
   assert.deepEqual(result.unused.map((item) => item.name).sort(), ['lonely', 'orphan-agent', 'thirdparty', 'workflow'], '技能自己的 references 不算外部引用');
   assert.deepEqual(result.unusedPlugins, ['idle@m'], '只提供 LSP 的插件不列入');
+});
+
+test('已啟用插件技能內的引用只用於判定項目已接上，不回報失效引用', (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'agent-roster-plugin-usage-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  const claude = join(home, '.claude');
+  const cache = join(claude, 'plugins', 'cache');
+  put(join(claude, 'settings.json'), { enabledPlugins: { 'flow@m': true, 'off@m': false } });
+  // 安裝路徑經過連結（例如快取目錄是 junction）時，仍以展開後的實際位置判定範圍。
+  const linkedCache = join(root, 'linked-cache');
+  mkdirSync(cache, { recursive: true });
+  symlinkSync(cache, linkedCache, process.platform === 'win32' ? 'junction' : 'dir');
+  put(join(claude, 'plugins', 'installed_plugins.json'), { version: 2, plugins: {
+    'flow@m': [{ scope: 'user', installPath: join(linkedCache, 'flow'), version: '1.0.0' }],
+    'off@m': [{ scope: 'user', installPath: join(cache, 'off'), version: '1.0.0' }],
+  } });
+  put(join(cache, 'flow', 'skills', 'dev', 'SKILL.md'), '---\nname: dev\n---\n實作派 `my-agent` 子代理，缺少時叫用 `ghost-in-plugin` 技能。\n');
+  put(join(cache, 'flow', 'skills', 'dev', 'references', 'more.md'), '審查派 `ref-agent` 子代理。\n');
+  // 插件內指向插件目錄外的連結不得被讀取。
+  put(join(root, 'leak', 'SKILL.md'), '---\nname: leak\n---\n派 `leak-agent` 子代理。\n');
+  mkdirSync(join(cache, 'flow', 'skills'), { recursive: true });
+  symlinkSync(join(root, 'leak'), join(cache, 'flow', 'skills', 'leak'), process.platform === 'win32' ? 'junction' : 'dir');
+  put(join(cache, 'off', 'skills', 'old', 'SKILL.md'), '---\nname: old\n---\n派 `off-agent` 子代理。\n');
+  put(join(claude, 'CLAUDE.md'), '# 全域\n');
+  for (const name of ['my-agent', 'ref-agent', 'off-agent', 'leak-agent']) put(join(claude, 'agents', `${name}.md`), `---\nname: ${name}\n---\n`);
+
+  const inventory = detect({ home });
+  const pluginFiles = pluginSkillDocs(inventory);
+  assert.deepEqual(pluginFiles.map((file) => file.slice(cache.length + 1).split(/[\\/]/).join('/')).sort(),
+    ['flow/skills/dev/SKILL.md', 'flow/skills/dev/references/more.md'], '只讀已啟用插件內的技能說明檔');
+  const result = audit(inventory, discoverFiles({ home }), [], pluginFiles);
+  assert.deepEqual(result.unused.map((item) => item.name).sort(), ['leak-agent', 'off-agent'], '停用插件與跳出插件目錄的連結不算引用');
+  assert.equal(result.findings.some((item) => item.ref === 'ghost-in-plugin'), false, '插件內的失效引用不回報');
+  assert.deepEqual(result.summary, { ok: 0, builtin: 0, disabled: 0, missing: 0 }, '插件引用不列入計數');
+  assert.deepEqual(result.pluginFiles, pluginFiles);
+
+  const cli = spawnSync(process.execPath, [entry, 'audit', '--home', home], { encoding: 'utf8', cwd: root });
+  assert.equal(cli.status, 0, cli.stderr);
+  const report = JSON.parse(cli.stdout);
+  assert.deepEqual(report.unused.map((/** @type {{ name: string }} */ item) => item.name).sort(), ['leak-agent', 'off-agent']);
+  assert.equal(report.pluginFiles.length, 2);
 });
 
 test('CLI detect 與 audit 輸出 JSON，並讀取 --available 清單', (t) => {
