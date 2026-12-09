@@ -1,7 +1,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -93,7 +93,7 @@ test('validate 擋下額外 frontmatter 欄位與唯讀範本的寫入工具', (
 });
 
 test('CLI 可蓋章、驗證、比對狀態並檢視檔案', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-roster-'));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'agent-roster-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const candidate = join(dir, 'demo.md');
   const missing = join(dir, 'missing.md');
@@ -111,7 +111,7 @@ test('CLI 可蓋章、驗證、比對狀態並檢視檔案', (t) => {
   assert.match(cli(['validate', candidate]).stdout, /^PASS/);
 
   const install = cli(['status', candidate, missing]);
-  assert.deepEqual([install.status, install.stdout.trim()], [0, 'WouldInstall']);
+  assert.deepEqual([install.status, install.stdout.trim()], [0, 'WouldInstall'], install.stderr);
   assert.equal(cli(['status', candidate, candidate]).stdout.trim(), 'Unchanged');
   const link = join(dir, 'link.md');
   symlinkSync(join(dir, 'nowhere.md'), link, 'file');
