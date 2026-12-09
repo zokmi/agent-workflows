@@ -5,6 +5,8 @@ description: 開發新需求、修正臭蟲或資安問題時使用，從工單�
 
 # 開發工作流
 
+在查需求、實作、測試或審查的過程中，若發現可跨專案重用且有證據的規範缺口，當下叫用 `propose-workflow-rule` 向使用者提案。可依技能名稱叫用，或讀取同一安裝來源的 [規範提案技能](../propose-workflow-rule/SKILL.md)。等使用者確認具體條文與送 PR 的範圍期間，繼續原本已授權的開發工作。
+
 1. **查需求**。先讀專案指令及 README。指定 Redmine 單號時，以 Redmine MCP 讀完整概述、驗收條件、相關單及有關附件／筆記。MCP 連線故障用 `redmine:redmine-doctor`；缺整合時用已授權的唯讀網頁、API 或使用者提供的匯出；保留版本與缺件。業務規則先查 business-graph，再以專案 BDD、規格與實際程式交叉核對。缺圖譜時使用可讀規格與測試，遇衝突標明依據並釐清。
 2. **查程式**。有索引時依 [codegraph.md](references/codegraph.md) 追符號與呼叫路徑。缺工具時以 `rg`、語言伺服器、Git 與實際檔案追入口、合約和影響範圍。要隔離工作時依 [worktree.md](references/worktree.md) 與 `superpowers:using-git-worktrees` 的適用部分。
 3. **設計或定位**。新需求叫用 `superpowers:brainstorming`、`superpowers:writing-plans`，定出驗收、設計與測試。臭蟲叫用 `superpowers:systematic-debugging`，重現、定位根因與同類影響。資安修正另讀 [security.md](references/security.md)，依安全邊界以防禦性斷言驗證修補。
