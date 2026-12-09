@@ -2,7 +2,7 @@
 
 1. **固定導入基準。** 在目標 Git worktree 核對根目錄、目前分支、HEAD、導入基準與工作樹狀態。保留使用者原有的 staged／unstaged 變更。依專案原有分支流程安排導入。
 2. **唯讀盤點。** 從目標工作目錄執行 `coding-style project-init-scan`，記錄專案與套件邊界、C#／TypeScript 命名分布、現有 `.editorconfig` 階層、ESLint flat config 與 lint scripts、是否已有型別感知 ESLint，以及 ignore／生成目錄候選。用實際檔案核對盤點，確認前端套件由哪個工作區與套件管理器管理，保留原有排除、編譯及排版設定。
-3. **擬稿並請使用者確認。** 提出 `docs/coding-style.md` 的 YAML 與 Markdown 本文，列出團隊決策、來源、理由及範例。團隊預設用 `extends: false` 連同完整命名規則與 exclude 固定基準。選擇繼承時只寫差異。循既有命名分布設定規則，C# 初始嚴重度為 `warning`。確認後才儲存 Markdown 和同步。
+3. **擬稿並請使用者確認。** 提出 `docs/coding-style.md` 的 YAML 與 Markdown 本文。正文沿用內建範本的共通、前端、後端與資料庫章節，列出團隊決策、來源、理由及範例。自動檢查規則依語言寫在 YAML，SQL 規範記在資料庫章節。團隊預設用 `extends: false` 連同完整命名規則與 exclude 固定基準。選擇繼承時只寫差異。循既有命名分布設定規則，C# 初始嚴重度為 `warning`。確認後才儲存 Markdown 和同步。 [內建範本](default-coding-style.md)
 4. **導入前端排版。** 若專案有 TypeScript、JavaScript、HTML 或 CSS，依下方步驟導入 Prettier。C# 專案可直接進行同步。
 5. **同步並比較 C# 排版。** 先執行 `coding-style sync --dry-run` 核對產物與匯入範例，再執行 `coding-style sync` 並檢視 diff。對有 C# 的專案，在一次性專案副本中保留原相對路徑、適用的 EditorConfig 階層與同版 .NET SDK。選一個已有的 C# 檔，以原有設定執行一次 `dotnet format whitespace <檔案目錄> --folder --include <檔名>`，保存輸出檔的位元組。還原該檔至同一份原始內容，在副本套用生成後的 `.editorconfig`，以相同參數再執行一次。兩次均須成功，並比較輸出檔位元組。遇到差異先查明生效的 EditorConfig 段落及原因。缺工具或沒有樣本時記錄原因。核對根目錄 `.eslintcache` 已納入 `.gitignore`，需要時補規則並驗證 `git check-ignore -- .eslintcache`。
 6. **另外取得 ESLint 匯入的同意。** 先展示隔離副本中的匯入差異與 ESLint 報告，再請使用者確認，取得同意後才修改實際專案的 ESLint 設定。依 `sync` 輸出選擇匯入方式，沿用既有 TypeScript parser／plugins。僅在既有 ESLint 已提供型別資訊的設定使用 `codingStyleNaming({ typed: true })`。若同時套用布林命名與頂層常數規則，布林前綴優先。
