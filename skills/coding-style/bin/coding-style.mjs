@@ -40,9 +40,9 @@ async function runCli(argv) {
 
   const [command, ...args] = argv;
   const defaultFile = fileURLToPath(new URL('../references/default-coding-style.md', import.meta.url));
-  const cwd = realpathSync(process.cwd());
+  const cwd = realpathSync.native(process.cwd());
   const override = process.env.CODING_STYLE_USER_FILE;
-  const userFile = override ? resolve(cwd, override) : join(realpathSync(homedir()), '.config', 'agent-workflows', 'coding-style.md');
+  const userFile = override ? resolve(cwd, override) : join(realpathSync.native(homedir()), '.config', 'agent-workflows', 'coding-style.md');
   const usage = '用法：coding-style init | status | check [檔案…] [--full] [--json] | sync [--check|--dry-run] | project-init-scan';
   /** @type {{files: string[], full: boolean, json: boolean}} */
   const options = { files: [], full: false, json: command === 'check' && args.slice(0, args.includes('--') ? args.indexOf('--') : args.length).includes('--json') };
@@ -191,7 +191,7 @@ async function runCli(argv) {
 
   /** 問答建立或更新個人規範，只有在明確同意後寫入。 */
   async function init() {
-    const root = override ? parse(userFile).root : realpathSync(homedir());
+    const root = override ? parse(userFile).root : realpathSync.native(homedir());
     const current = verifyWritePath(root, userFile) ? readFileSync(userFile) : null;
     const input = createInterface({ input: process.stdin, output: process.stdout });
     const answers = input[Symbol.asyncIterator]();
@@ -276,13 +276,35 @@ async function runCli(argv) {
     }
   }
 
+  /**
+   * 解析明確指定的檔案；Windows 短檔名可對應至同一工作根。
+   * @param {string} root
+   * @param {string} path
+   */
+  function explicitFile(root, path) {
+    const input = resolve(cwd, path);
+    const file = scopedFile(root, input);
+    if (file || process.platform !== 'win32' || isWithin(root, input)) return file;
+    const drive = parse(input).root;
+    if (relative(parse(root).root, drive) !== '') return null;
+    try {
+      // 從根開始驗證每一節，避免先跟隨根外的連結。
+      let entry = drive;
+      for (const part of relative(drive, input).split(sep)) {
+        entry = join(entry, part);
+        if (lstatSync(entry).isSymbolicLink()) return null;
+      }
+      return scopedFile(root, realpathSync.native(input));
+    } catch { return null; }
+  }
+
   /** 收集並合併工作目錄版本的檢查結果。 @param {string|null} repo @param {Config} config */
   function check(repo, config) {
     const root = repo ?? cwd;
     result.mode = config.mode;
     if (!repo && !options.files.length) throw new Error('目前不在 Git 工作目錄，請指定檔案。' + usage);
     const selected = options.files.length ? options.files.map(path => {
-      const file = scopedFile(root, resolve(cwd, path));
+      const file = explicitFile(root, path);
       if (!file || (sep === '/' && relative(root, file).includes('\\'))) {
         throw new Error('檔案不存在、無法使用或超出工作根：' + path);
       }
@@ -333,7 +355,7 @@ async function runCli(argv) {
     }
     if (command === 'init') return await init();
     const detected = gitRoot(cwd);
-    const root = detected && realpathSync(detected);
+    const root = detected && realpathSync.native(detected);
     if (command === 'project-init-scan') {
       if (!root) throw new Error('請在 Git 工作目錄執行專案盤點。');
       console.log(JSON.stringify(scanProject({ root, files: worktreeFiles(root), ignored: worktreeFiles(root, true) }), null, 2));

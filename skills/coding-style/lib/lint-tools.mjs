@@ -17,7 +17,7 @@ function cacheAllowed(root,file) {
   if (!isWithin(root,file)) return false;
   let dir = file;
   while (!lstatSync(dir,{throwIfNoEntry:false}) && dir!==dirname(dir)) dir = dirname(dir);
-  try { return isWithin(realpathSync(root),realpathSync(dir)); } catch { return false; }
+  try { return isWithin(realpathSync.native(root),realpathSync.native(dir)); } catch { return false; }
 }
 /**
  * 索引未重建的項目位於本專案，或設定與受測檔直接引用該項目時，該組無法驗證。
@@ -98,6 +98,20 @@ function failed(name,r) {
   const reasons = {missing:'缺少執行檔',failed:'啟動或輸出失敗',timeout:'執行逾時',exited:'結束碼 '+r.exitCode};
   return name+' 無法完成檢查（'+reasons[r.outcome]+'）。';
 }
+/**
+ * 將工具回報的路徑對應回已驗證的工作檔，接受工具使用實體路徑的結果。
+ * @param {{dir:string,files:string[]}} group
+ * @param {string} reported
+ */
+function reportedFile(group, reported) {
+  const file = resolve(group.dir, reported);
+  if (group.files.includes(file)) return file;
+  return group.files.find(candidate => {
+    try { return relative(realpathSync.native(candidate), file) === ''; }
+    catch { return false; }
+  });
+}
+
 /** 解析專案 ESLint 的 JSON，保留訊息嚴重度，包含 HTML。 @param {Options & {cacheLocation?:string}} options @returns {CheckResult} */
 export function lintEslint({files,root,run=runTool,cacheLocation,omissions}) {
   const result = empty();
@@ -115,8 +129,8 @@ export function lintEslint({files,root,run=runTool,cacheLocation,omissions}) {
       let recognized = 0;
       for (const item of report) {
         if (typeof item?.filePath !== 'string' || !Array.isArray(item.messages)) throw new Error();
-        const file = resolve(group.dir,item.filePath);
-        if (!group.files.includes(file)) continue;
+        const file = reportedFile(group, item.filePath);
+        if (!file) continue;
         const path = normalizeGlobPath(relative(root,file));
         result.files.push(path);
         for (const m of item.messages) {
@@ -155,8 +169,8 @@ export function lintDotnet({files,root,run=runTool,allowRestore=false,omissions}
       let uncertain = false;
       for (const item of data) {
         if (typeof item?.FilePath !== 'string' || !Array.isArray(item.FileChanges)) { uncertain=true; continue; }
-        const file = resolve(group.dir,item.FilePath);
-        if (!group.files.includes(file)) continue;
+        const file = reportedFile(group, item.FilePath);
+        if (!file) continue;
         const path = normalizeGlobPath(relative(root,file));
         for (const change of item.FileChanges) {
           const rule = change?.DiagnosticId;

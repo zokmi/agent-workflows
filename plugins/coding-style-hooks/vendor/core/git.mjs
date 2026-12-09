@@ -1,7 +1,7 @@
 // @ts-check
 import { copyFileSync, lstatSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { runTool } from './runner.mjs';
 
 /** @typedef {typeof runTool} Run */
@@ -102,7 +102,7 @@ function isWorktreeFile(root, path) {
   const target = resolve(root, path);
   try {
     if (!lstatSync(target, { throwIfNoEntry: false })?.isFile()) return false;
-    const within = relative(root, realpathSync(target));
+    const within = relative(root, realpathSync.native(target));
     return within !== '..' && !within.startsWith(`..${sep}`) && !isAbsolute(within);
   } catch (error) {
     const code = /** @type {NodeJS.ErrnoException} */ (error).code;
@@ -121,7 +121,7 @@ export function changedPaths(root, run = runTool) {
   const args = ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'];
   const records = splitRecords(readGit(root, run, args, { env: { GIT_OPTIONAL_LOCKS: '0' } }));
   const paths = records.map((record) => record.slice(3));
-  const realRoot = realpathSync(root);
+  const realRoot = realpathSync.native(root);
   return [...new Set(paths)].filter((path) => isWorktreeFile(realRoot, path)).sort();
 }
 
@@ -304,22 +304,42 @@ export function readStaged(root, run = runTool) {
  * @param {string} eventDir 事件的 cwd。
  * @param {string} targetDir 實際檢查目標。
  * @param {Run} run Git 執行器。
- * @returns {{root:string,git:string|null}|null}
+ * @returns {{root:string,git:string|null,target:string}|null}
  */
 export function hookProjectScope(launchDir,eventDir,targetDir,run) {
   if (![launchDir,eventDir,targetDir].every(path=>isAbsolute(path) && !path.includes('\0'))) return null;
-  const launch=realpathSync(launchDir);
+  const launchPath = resolve(launchDir);
+  const launch = realpathSync.native(launchPath);
   const anchor=gitRoot(launch,run);
-  const origin=anchor?realpathSync(anchor):launch;
+  const origin=anchor?realpathSync.native(anchor):launch;
   /** 核對實體目錄與原始路徑皆在受信任根下。 @param {string} root @param {string} path */
   function inside(root,path) {
     const local=relative(root,path);
     return !isAbsolute(local) && local!=='..' && !local.startsWith('..'+sep);
   }
+  let aliasPrefix = launchPath;
+  let actualPrefix = launch;
+  // 從主機提供的啟動路徑找出可證實等價的上層前綴。
+  while (aliasPrefix !== actualPrefix && basename(aliasPrefix).toLowerCase() === basename(actualPrefix).toLowerCase()) {
+    const aliasParent = dirname(aliasPrefix);
+    const actualParent = dirname(actualPrefix);
+    if (aliasParent === aliasPrefix || actualParent === actualPrefix ||
+        relative(realpathSync.native(aliasParent), actualParent) !== '') break;
+    aliasPrefix = aliasParent;
+    actualPrefix = actualParent;
+  }
+  /** 只改寫已核對的前綴，保留工作根以下各節以檢查巢狀 Git。 @param {string} path */
+  function normalize(path) {
+    return aliasPrefix !== actualPrefix && inside(aliasPrefix, path)
+      ? resolve(actualPrefix, relative(aliasPrefix, path))
+      : path;
+  }
+  eventDir = normalize(eventDir);
+  targetDir = normalize(targetDir);
   /** 避免穿越未登記的巢狀儲存庫。 @param {string} root @param {string} path */
   function member(root,path) {
     if (!inside(root,path)) return false;
-    const real=realpathSync(path);
+    const real=realpathSync.native(path);
     if (!inside(root,real)) return false;
     for(const start of [path,real]) {
       for(let dir=resolve(start);relative(root,dir)!=='';dir=dirname(dir)) {
@@ -338,24 +358,24 @@ export function hookProjectScope(launchDir,eventDir,targetDir,run) {
         if (dir===dirname(dir)) break;
       }
     }
-    return {root:origin,git:anchor?origin:null};
+    return { root: origin, git: anchor ? origin : null, target: targetDir };
   }
   if (!anchor) return null;
   const records=splitRecords(readGit(origin,run,['worktree','list','--porcelain','-z']));
   /** 確認已登記路徑仍使用啟動專案的 Git 儲存庫。 @param {string} root */
   function common(root) {
     const path=readGit(root,run,['rev-parse','--path-format=absolute','--git-common-dir']).toString('utf8').replace(/\r?\n$/,'');
-    return realpathSync(path);
+    return realpathSync.native(path);
   }
   let expectedCommon;
   for(const record of records) {
     if (!record.startsWith('worktree ')) continue;
-    const registered=resolve(record.slice(9));
+    const registered = normalize(resolve(record.slice(9)));
     if (relative(registered,origin)==='') continue;
     const checkEvent=!eventTrusted && inside(registered,eventDir);
     const checkTarget=!targetRoot && inside(registered,targetDir);
     if (!checkEvent && !checkTarget) continue;
-    const actual=realpathSync(registered);
+    const actual=realpathSync.native(registered);
     const hasEvent=checkEvent && member(actual,eventDir);
     const hasTarget=checkTarget && member(actual,targetDir);
     if (!hasEvent && !hasTarget) continue;
@@ -363,7 +383,7 @@ export function hookProjectScope(launchDir,eventDir,targetDir,run) {
     if (relative(expectedCommon,common(actual))!=='') continue;
     if (hasEvent) eventTrusted=true;
     if (hasTarget) targetRoot=actual;
-    if (eventTrusted && targetRoot) return {root:targetRoot,git:targetRoot};
+    if (eventTrusted && targetRoot) return { root: targetRoot, git: targetRoot, target: targetDir };
   }
   return null;
 }

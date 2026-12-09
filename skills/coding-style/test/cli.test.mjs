@@ -13,7 +13,7 @@ const fixtures = fileURLToPath(new URL('./fixtures/projects/', import.meta.url))
 
 /** 建立隔離的個人與專案目錄。 @param {import('node:test').TestContext} t */
 function setup(t) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'style-cli-')));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'style-cli-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, '測試 專案');
   const userFile = join(home, 'profile', 'style.md');
@@ -315,4 +315,24 @@ test('盤點辨識共用 node_modules，拒絕單一套件連結越出共用根'
     ['lint', 'available', []],
     ['lint:external', 'missing', ['@escape/builder']],
   ]);
+});
+
+test('Windows 明確檔案接受短檔名，仍拒絕工作根外的 junction', { skip: process.platform !== 'win32' }, t => {
+  const { home, root, env, cli, git, put } = setup(t);
+  git('init', '-q');
+  put('Sample.cs', 'public class Sample {}');
+  const outsideAlias = join(home, 'outside-alias');
+  symlinkSync(root, outsideAlias, 'junction');
+  assert.equal(cli(['check', '--json', '--', join(outsideAlias, 'Sample.cs')]).status, 2);
+
+  const shortName = spawnSync('cmd.exe', ['/d', '/u', '/c', 'for %I in ("%CODING_STYLE_TEST_FILE%") do @echo %~sI'], {
+    env: { ...env, CODING_STYLE_TEST_FILE: join(root, 'Sample.cs') }, encoding: 'utf16le', windowsHide: true,
+    windowsVerbatimArguments: true,
+  });
+  assert.equal(shortName.status, 0, shortName.stderr);
+  const short = shortName.stdout.trim();
+  if (relative(short, join(root, 'Sample.cs')) === '') return t.skip('暫存磁碟沒有產生短檔名');
+  const result = cli(['check', '--json', '--', short]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).files, ['Sample.cs']);
 });

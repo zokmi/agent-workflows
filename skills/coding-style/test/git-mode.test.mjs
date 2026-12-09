@@ -19,7 +19,7 @@ const fixtures = fileURLToPath(new URL('./fixtures/git/', import.meta.url));
  * @param {'mixed'|'non-git'} fixture
  */
 function arrange(t, fixture = 'non-git') {
-  const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'coding-style-git-'));
+  const sandbox = mkdtempSync(join(realpathSync.native(tmpdir()), 'coding-style-git-'));
   t.after(() => rmSync(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, 'repo with space');
   const home = join(sandbox, 'home');

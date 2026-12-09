@@ -121,7 +121,7 @@ export async function runPostEdit(input, options = {}) {
       !tools.has(payload.tool_name) || typeof payload.cwd !== 'string' || !isAbsolute(payload.cwd) ||
       typeof rawFile !== 'string' || !rawFile.trim() || rawFile.includes('\0') || payload.cwd.includes('\0')) return { stderr };
   const cwd = resolve(payload.cwd);
-  const file = resolve(cwd, rawFile);
+  let file = resolve(cwd, rawFile);
   const cs = extname(file).toLowerCase() === '.cs';
   if (generated.test(basename(file)) || (!cs && !prettierFiles.test(file))) return { stderr };
 
@@ -143,16 +143,17 @@ export async function runPostEdit(input, options = {}) {
     operation = '確認工作目錄與檔案範圍';
     const launch=options.launchDir??cwd;
     let realFile;
-    try {realFile=realpathSync(file);} catch {return {stderr};}
-    const scope=hookProjectScope(launch,cwd,dirname(file),run);
-    const aliased=relative(dirname(file),dirname(realFile))!=='';
+    try {realFile=realpathSync.native(file);} catch {return {stderr};}
+    const scope = hookProjectScope(launch, cwd, dirname(file), run);
+    if (scope) file = join(scope.target, basename(file));
+    const aliased = relative(dirname(file), dirname(realFile)) !== '';
     if (!scope || !scopedFile(scope.root,file) || (aliased && !hookProjectScope(launch,cwd,dirname(realFile),run))) {
       if (stderr.length === 0) stderr.push('檔案或編輯位置超出啟動專案範圍，未執行外部工具。');
       return {stderr};
     }
     const {git,root}=scope;
     const path=normalizeGlobPath(relative(root,file));
-    const targetPath = normalizeGlobPath(relative(realpathSync(root), realFile));
+    const targetPath = normalizeGlobPath(relative(realpathSync.native(root), realFile));
     if (generated.test(path) || generated.test(targetPath)) return { stderr };
 
     operation = '載入程式碼風格設定';
@@ -173,7 +174,7 @@ export async function runPostEdit(input, options = {}) {
     else if (formatted.outcome !== 'exited' || formatted.exitCode !== 0) stderr.push(formatNotice(tool, formatted));
 
     operation = '讀取格式化後的工作檔';
-    if (!scopedFile(root, file) || realpathSync(file) !== realFile) return { stderr: [...stderr, '工作檔路徑已變更，未執行檢查。'] };
+    if (!scopedFile(root, file) || realpathSync.native(file) !== realFile) return { stderr: [...stderr, '工作檔路徑已變更，未執行檢查。'] };
     const text = readFileSync(file, 'utf8');
     operation = '檢查工作檔';
     const [{ checkNaming }, { lintEslint }, { summarize }] = await Promise.all([

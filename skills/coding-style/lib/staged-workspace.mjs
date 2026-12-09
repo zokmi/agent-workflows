@@ -26,7 +26,7 @@ function checkInstalledPackages(installed) {
   /** 巡覽套件、scope 與套件內的相依目錄。 @param {string} dir */
   function visit(dir) {
     if (!lstatSync(dir,{throwIfNoEntry:false})) return;
-    const actual=realpathSync(dir);
+    const actual=realpathSync.native(dir);
     if (!isWithin(installed,actual)) throw new Error('工作區套件連結無法投影到索引。');
     if (seen.has(actual)) return;
     seen.add(actual);
@@ -34,7 +34,7 @@ function checkInstalledPackages(installed) {
       if (entry.name.startsWith('.') && entry.name!=='.pnpm') continue;
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
       const path=join(actual,entry.name);
-      const target=entry.isSymbolicLink()?realpathSync(path):path;
+      const target=entry.isSymbolicLink()?realpathSync.native(path):path;
       if (!isWithin(installed,target)) throw new Error('工作區套件連結無法投影到索引。');
       if (entry.name.startsWith('@') || entry.name==='.pnpm' || entry.name==='node_modules') visit(target);
       else if (statSync(target).isDirectory()) visit(join(target,'node_modules'));
@@ -49,15 +49,15 @@ function linkPackages(root,temp,files) {
   const checked=new Set();
   for(const directory of dirs) {
     if (!lstatSync(directory,{throwIfNoEntry:false})) continue;
-    if (!isWithin(realpathSync(root),realpathSync(directory))) throw new Error('工具目錄位於工作根外。');
+    if (!isWithin(realpathSync.native(root),realpathSync.native(directory))) throw new Error('工具目錄位於工作根外。');
     const installed=join(directory,'node_modules');
     if (!lstatSync(installed,{throwIfNoEntry:false})) continue;
-    const actual=realpathSync(installed);
+    const actual=realpathSync.native(installed);
     if (basename(actual).toLowerCase()!=='node_modules' || !statSync(actual).isDirectory()) throw new Error('無法確認工具相依目錄。');
     if (!checked.has(actual)) {checkInstalledPackages(actual);checked.add(actual);}
     const link=join(temp,relative(root,directory),'node_modules');
     if (lstatSync(link,{throwIfNoEntry:false})) continue;
-    if (!isWithin(temp,realpathSync(dirname(link)))) throw new Error('工具連結位置越出快照。');
+    if (!isWithin(temp,realpathSync.native(dirname(link)))) throw new Error('工具連結位置越出快照。');
     mkdirSync(dirname(link),{recursive:true});
     symlinkSync(actual,link,process.platform==='win32'?'junction':'dir');
   }
@@ -71,7 +71,7 @@ function linkPackages(root,temp,files) {
  * @returns {T}
  */
 export function withStagedWorkspace({staged,root,neededTools},callback) {
-  const temp=mkdtempSync(join(tmpdir(),'coding-style-staged-'));
+  const temp=mkdtempSync(join(realpathSync.native(tmpdir()), 'coding-style-staged-'));
   try {
     /** @type {Map<string,string>} */
     const links=new Map();
@@ -119,7 +119,7 @@ export function withStagedWorkspace({staged,root,neededTools},callback) {
       for(const [target,to] of links) {
         if (!lstatSync(to,{throwIfNoEntry:false})) continue;
         try {
-          if (!isWithin(temp,realpathSync(to))) throw new Error();
+          if (!isWithin(temp,realpathSync.native(to))) throw new Error();
           symlinkSync(to,target,statSync(to).isDirectory()?(process.platform==='win32'?'junction':'dir'):'file');
         } catch {omissions.set(relative(temp,target),'120000');notices.push('符號連結未重建，依賴此路徑的結果未驗：'+relative(temp,target));}
         links.delete(target);

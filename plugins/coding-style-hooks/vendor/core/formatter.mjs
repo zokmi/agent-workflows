@@ -17,7 +17,7 @@ export function scopedFile(root,name) {
   try {
     const file = resolve(root,name);
     if (!isWithin(resolve(root), file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) return null;
-    return isWithin(realpathSync(root), realpathSync(file)) ? file : null;
+    return isWithin(realpathSync.native(root), realpathSync.native(file)) ? file : null;
   } catch { return null; }
 }
 /** 從檔案的父目錄向上巡覽到工作根。 @param {string} root @param {string} file */

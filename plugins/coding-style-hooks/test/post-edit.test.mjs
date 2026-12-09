@@ -126,6 +126,26 @@ test('專案排除與越界路徑於任何排版前放行', async t => {
   assert.match(readFileSync(outside, 'utf8'), /isOutside/);
 });
 
+test('接受宿主啟動路徑的上層別名，仍拒絕專案外的連結', async t => {
+  const fixture = setup(t);
+  git(fixture, 'init');
+  installTools(fixture.root);
+  const hostAlias = join(fixture.area, 'host-alias');
+  const outsideAlias = join(fixture.area, 'outside-alias');
+  symlinkSync(fixture.area, hostAlias, 'junction');
+  symlinkSync(fixture.root, outsideAlias, 'junction');
+  const launch = join(hostAlias, 'repo');
+  const edited = put(fixture.root, 'src/a.ts', 'const isGood: boolean = true;\n');
+  const { runPostEdit } = await import(hook.href);
+  const eventFile = join(launch, 'src', 'a.ts');
+  const result = await runPostEdit(event(launch, eventFile), { ...fixture.options, launchDir: launch });
+  assert.deepEqual(result.stderr, []);
+  assert.match(readFileSync(edited, 'utf8'), /wrongFlag/);
+  const rejected = await runPostEdit(event(launch, join(outsideAlias, 'src', 'a.ts')),
+    { ...fixture.options, launchDir: launch });
+  assert.match(rejected.stderr.join(' '), /專案範圍/);
+});
+
 test('共用套件 junction 下的快取仍寫在 linked worktree 根', t => {
   const fixture = setup(t);
   git(fixture, 'init');

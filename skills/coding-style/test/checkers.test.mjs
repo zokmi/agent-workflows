@@ -1,7 +1,7 @@
 // @ts-check
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -99,6 +99,34 @@ test('dotnet 報告相對路徑、重複項與格式錯誤', t => {
   assert.equal(result.diagnostics[0].severity,'warning');
   assert.ok(lintDotnet({root,files,run:()=>exited(2)}).notices.length);
 });
+test('以實際檔案路徑回報的工具診斷保留工作根相對路徑', t => {
+  const physical = sandbox(t);
+  const root = join(sandbox(t), 'project-alias');
+  symlinkSync(physical, root, 'junction');
+  const cs = put(physical, 'src/Foo.cs', '');
+  const ts = put(physical, 'src/foo.ts', '');
+  const outside = put(sandbox(t), 'Foo.cs', '');
+  put(physical, 'src/Project.csproj', '');
+  put(physical, 'eslint.config.mjs', '');
+  put(physical, 'node_modules/eslint/package.json', '{"bin":"bin.cjs"}');
+  put(physical, 'node_modules/eslint/bin.cjs', '');
+  const dotnet = lintDotnet({ root, files: ['src/Foo.cs'], run(_exe, args) {
+    const report = args[args.indexOf('--report') + 1];
+    const change = { LineNumber: 2, CharNumber: 3, DiagnosticId: 'IDE1006' };
+    put(report, 'format-report.json', JSON.stringify([cs, outside].map(path => ({
+      FilePath: realpathSync.native(path), FileChanges: [change],
+    }))));
+    return exited(2);
+  } });
+  assert.deepEqual(dotnet.notices, []);
+  assert.deepEqual(dotnet.diagnostics.map(d => d.path), ['src/Foo.cs']);
+  const eslint = lintEslint({ root, files: ['src/foo.ts'], run: () => exited(1, JSON.stringify([{
+    filePath: realpathSync.native(ts), messages: [{ severity: 2, ruleId: 'example' }],
+  }])) });
+  assert.deepEqual(eslint.notices, []);
+  assert.deepEqual(eslint.diagnostics.map(d => d.path), ['src/foo.ts']);
+});
+
 test('跨行大括號與可確定的區域函式', () => {
   const source = ['class Service','{','  private string _cache;', '  public async Task LoadAsync()', '  {',
     '    async Task Read()','    {','      var item = 2;', '    }','    return;', '  }','}'].join('\n');
