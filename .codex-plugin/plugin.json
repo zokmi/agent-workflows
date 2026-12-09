@@ -1,6 +1,6 @@
 {
   "name": "agent-workflows",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Shared development, review, and verification workflow.",
   "skills": "./skills/"
 }
