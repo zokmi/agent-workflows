@@ -1,8 +1,10 @@
 // @ts-check
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runTool } from './runner.mjs';
+
+const fallbackPrettierConfig = fileURLToPath(new URL('./empty-prettier-config.json', import.meta.url));
 
 const prettierExtensions = new Set(['.ts','.tsx','.js','.jsx','.mjs','.cjs','.html','.scss','.css','.less','.json','.md','.yml','.yaml']);
 /** 檢查路徑是否位於指定目錄內。 @param {string} root @param {string} path */
@@ -14,7 +16,8 @@ export function isWithin(root,path) {
 export function scopedFile(root,name) {
   try {
     const file = resolve(root,name);
-    return isWithin(resolve(root),file) && isWithin(realpathSync(root),realpathSync(file)) && statSync(file).isFile() ? file : null;
+    if (!isWithin(resolve(root), file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) return null;
+    return isWithin(realpathSync(root), realpathSync(file)) ? file : null;
   } catch { return null; }
 }
 /** 從檔案的父目錄向上巡覽到工作根。 @param {string} root @param {string} file */
@@ -85,16 +88,8 @@ export function formatFile({file,root,run=runTool}) {
   if (!prettierExtensions.has(extension)) return null;
   const bin = packageBin(root,path,'prettier');
   if (!bin) return null;
-  let temporary;
-  try {
-    let config = prettierConfig(root,path);
-    if (!config) {
-      temporary = mkdtempSync(join(tmpdir(),'style-prettier-'));
-      config = join(temporary,'empty.json');
-      writeFileSync(config,'{}',{flag:'wx'});
-    }
-    return run(process.execPath,[bin.path,'--config',config,'--write','--ignore-unknown','--log-level','warn',path],{cwd:bin.dir,timeoutMs:30000});
-  } finally {
-    if (temporary) rmSync(temporary,{recursive:true,force:true});
-  }
+  // 固定設定檔可阻止 Prettier 搜尋工作根外的設定，同時保留 EditorConfig。
+  const config = prettierConfig(root, path) ?? fallbackPrettierConfig;
+  return run(process.execPath, [bin.path, '--config', config, '--write', '--ignore-unknown', '--log-level', 'warn', path],
+    { cwd: bin.dir, timeoutMs: 30_000 });
 }

@@ -180,7 +180,9 @@ test('Prettier 固定 config 或停用父層搜尋',t=>{
     assert.deepEqual(JSON.parse(readFileSync(neutral,'utf8')), {});
     return exited(0);
   }});
-  assert.ok(neutral && !existsSync(neutral));
+  assert.ok(neutral && existsSync(neutral));
+  const fallback = collect();
+  assert.equal(fallback[fallback.indexOf('--config') + 1], neutral);
   const yaml=put(root,'package.yaml','name: test\nprettier:\n  semi: true\n');
   const yamlArgs=collect();
   assert.equal(yamlArgs[yamlArgs.indexOf('--config')+1],yaml);

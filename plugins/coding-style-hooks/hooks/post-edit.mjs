@@ -168,7 +168,8 @@ export async function runPostEdit(input, options = {}) {
     const before = cs && !git ? sourceLines(readFileSync(file, 'utf8')) : [];
     const formatted = formatFile({ root, file, run });
     const tool = cs ? 'dotnet format whitespace' : 'Prettier';
-    if (!formatted) stderr.push('找不到可用的 ' + tool + '，未格式化工作檔。');
+    if (!formatted) stderr.push(cs ? '找不到可用的 ' + tool + '，未格式化工作檔。'
+      : '找不到專案本機的 Prettier。依 coding-style project-init 安裝專案固定版本後即可格式化。');
     else if (formatted.outcome !== 'exited' || formatted.exitCode !== 0) stderr.push(formatNotice(tool, formatted));
 
     operation = '讀取格式化後的工作檔';

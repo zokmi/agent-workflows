@@ -57,8 +57,8 @@ function groups({files,root,omissions},tool,result) {
     let dir,entry,config = '';
     if (tool === 'eslint') {
       for (const parent of parents(root,file)) {
-        const selected = flatConfigs.map(name=>scopedFile(root,join(parent,name))).find(Boolean);
-        if (selected) { config=selected; dir=parent; break; }
+        const selected = flatConfigs.find(name => scopedFile(root, join(parent, name)));
+        if (selected) { config = join(parent, selected); dir = parent; break; }
       }
       entry = packageBin(root,file,'eslint')?.path;
     } else {

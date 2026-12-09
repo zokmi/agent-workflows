@@ -10,12 +10,12 @@
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.1
+git switch --detach v0.2.2
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.1` 是指定版本的示例。要使用 coding-style 時須選擇包含該技能的版本。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.2` 是指定版本的示例。要使用 coding-style 時須選擇包含該技能的版本。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -46,6 +46,8 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 ```
 
 同鍵由右側覆寫，異鍵合併。`CODING_STYLE_USER_FILE` 可覆寫個人檔位置。團隊導入時預設在專案檔使用 `extends: false`，固定完整規則及排除清單。用 `init` 建立個人規範，或依技能的 [project-init 流程](skills/coding-style/references/project-init.md) 導入 Git 專案。Markdown frontmatter 使用受限的 YAML，包含兩格空白縮排、指定欄位與結構，避免錨點、別名及多行純量。正文可記錄理由和例外。 [內建規範格式](skills/coding-style/references/default-coding-style.md)
+
+前端預設使用 Prettier 排版。依 `project-init` 在前端套件或共用工作區安裝精確版本、保留適用的設定並提交 lockfile。Claude hooks 使用這份本機套件，Codex 可直接執行同一版 CLI。 [Prettier 導入步驟](skills/coding-style/references/project-init.md#前端預設使用-prettier)
 
 修改專案規範後先用 `sync --dry-run` 預覽，再用 `sync` 更新 `.editorconfig` 管理區塊與 `eslint.naming.generated.js`，一起審查及提交。首次啟用 ESLint 時依輸出的相容範例更新既有 flat config。型別感知的命名選項只用在既有 ESLint 提供型別資訊的設定。正式審查前執行 `check` 與 `sync --check`。若驗收前有提交候選，先用 `git diff --cached` 核對索引內容。
 

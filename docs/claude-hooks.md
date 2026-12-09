@@ -17,13 +17,15 @@ Commit gate 對子代理 commit、未辨識改檔、讀不到 transcript、明�
 
 ## coding-style-hooks 選裝行為
 
+前端排版使用前端套件或工作區內精確安裝的 Prettier。請先完成專案導入，設定適用的 `.prettierrc` 與 `.prettierignore`。 [Prettier 導入步驟](../skills/coding-style/references/project-init.md#前端預設使用-prettier)
+
 只在確認可信任的工作區從其目錄以 `--scope local` 選裝插件。命令型 hooks 以本機帳號權限在 Claude 的 Bash 沙箱外執行。`claude -p` 與 Agent SDK 不會顯示工作區信任提示。啟用前請確認專案、工具及其設定均可信任，包括已安裝的 ESLint、Prettier 及 .NET 工具。C# 提交檢查在暫存快照中執行 .NET 還原，可能連線至已設定的套件來源。 [工作區信任](https://code.claude.com/docs/en/hooks#workspace-trust) · [Bash 沙箱範圍](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox) · [插件安裝範圍](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install)
 
 Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲存庫登記的 worktree。`git -C` 指向另一個儲存庫時略過檢查，指回同一工作根時仍適用提交檢查。
 
 | Hook | 觸發 | 範圍 |
 | --- | --- | --- |
-| `post-edit.mjs` | PostToolUse，`Edit\|Write\|MultiEdit` | 使用專案可用的 Prettier 排版，C# 用 `dotnet format whitespace`。只檢查 C# 新增或修改行的命名。專案模式對適用的 TypeScript／HTML 執行 ESLint，通用模式用輕量命名檢查。診斷回饋於工具結果。 |
+| `post-edit.mjs` | PostToolUse，`Edit\|Write\|MultiEdit` | 使用專案已安裝的 Prettier 排版，C# 用 `dotnet format whitespace`。只檢查 C# 新增或修改行的命名。專案模式對適用的 TypeScript／HTML 執行 ESLint，通用模式用輕量命名檢查。診斷回饋於工具結果。 |
 | `commit-gate.mjs` | PreToolUse，Bash，`if: Bash(*git*commit*)` | 專案模式由索引檢查版控規範、已暫存產物與程式碼。檢出確認的 error 或同步漂移時拒絕提交，warning 只回報。C# 提交檢查適用主對話；有 `agent_id` 的子代理與隊友略過 C# 檢查，仍檢查適用的 TypeScript、HTML 和同步。 |
 
 索引缺少專案規範時以通用模式放行。專案模式即使沒有相關的已暫存程式碼，也會核對產物。工具缺少、逾時、設定或快照無法讀取時回報未完成的檢查。其餘檢查若已確認有 error 或同步漂移，仍會拒絕。`git commit -a`、指定路徑、互動式提交，或在同一指令先更新索引再提交等形式，當次放行並提示改成分開暫存及提交。先用 `git diff --cached` 核對候選，再用一般 `git commit` 讓索引檢查生效。

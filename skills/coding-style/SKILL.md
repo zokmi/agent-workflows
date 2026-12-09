@@ -15,7 +15,7 @@ description: 載入及檢查 C# 與 TypeScript 的命名規範，初始化個人
 | `status` | 唯讀列出模式、規範檔、各規則的來源與行號，以及產物同步狀態。 |
 | `check [檔案…] [--full] [--json]` | 讀取工作目錄版本。省略檔名時，檢查已暫存、未暫存及未忽略新檔的聯集。非 Git 目錄須明確指定檔案。使用 `--` 傳入以連字號開頭的檔名。加 `--full` 時另用 `dotnet format` 補查可執行的樣式診斷。 |
 | `sync [--check\|--dry-run]` | 根據專案規範更新根目錄 `.editorconfig` 的受管理區塊及既有 flat config 旁的 `eslint.naming.generated.js`。先用 `--dry-run` 預覽，再執行 `sync`。以唯讀的 `--check` 驗證產物和規範一致。ESLint 匯入依 CLI 印出的相容範例另行加入。 |
-| `project-init` | 由 agent 執行 [專案導入流程](references/project-init.md)。透過唯讀 CLI `project-init-scan` 盤點，並在寫入規範及修改 ESLint 匯入前分別取得確認。 |
+| `project-init` | 由 agent 執行 [專案導入流程](references/project-init.md)。前端預設導入專案本機固定版本的 Prettier。透過唯讀 CLI `project-init-scan` 盤點，並在寫入規範及修改 ESLint 匯入前分別取得確認。 |
 
 `check` 的結束碼 0 代表成功或僅警告，1 代表發現 error，2 代表用法、設定或執行錯誤。`sync --check` 用 1 表示產物需同步。讀取輸出中的工具略過或失敗說明，交付時據實記錄檢查範圍。正式審查前執行 `check`，處理 error 後重跑並確認同步。Claude 選裝的提交閘門依索引檢查，請在提交前核對暫存差異。
 
