@@ -6,7 +6,7 @@
  * 可用 `WORKTREE_ENV_HOOKS_STATE_DIR` 改位置（測試用）。還原前只接受 worktree 內、名為 node_modules 的連結。
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { lstatOrNull, samePath } from './common.mjs';
@@ -91,6 +91,18 @@ function isWithin(path, worktree) {
 }
 
 /**
+ * 比對還原目標時展開路徑別名（如 Windows 8.3 短路徑）。目錄無法解析時回傳 null。
+ * @param {string} path worktree 或其子目錄的路徑
+ */
+function canonicalRemovalPath(path) {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 依清單補回連結。指定 targets 時只處理這些路徑所屬 worktree 的清單，避免把並行移除中的其他 worktree 提前還原。
  * 連結所在目錄已不存在（worktree 已移除）、路徑已有東西或原目標不存在時略過；
  * 還原失敗的項目寫回清單，其餘清單檔刪除。
@@ -108,6 +120,7 @@ export function restorePending(sessionId, targets) {
   }
   /** @type {string[]} */
   const restored = [];
+  const removalPaths = targets?.map((path) => ({ path, canonical: canonicalRemovalPath(path) }));
   for (const name of names) {
     const file = join(dir, name);
     const entry = readEntry(file);
@@ -115,7 +128,14 @@ export function restorePending(sessionId, targets) {
       rmSync(file, { force: true });
       continue;
     }
-    if (targets && !targets.some((t) => isWithin(t, entry.worktree))) continue;
+    if (removalPaths) {
+      const canonicalWorktree = canonicalRemovalPath(entry.worktree);
+      // 任一目錄已移除時，兩邊都保留原本的路徑表示，避免混用長短路徑。
+      const matchesTarget = removalPaths.some(({ path, canonical }) => canonical && canonicalWorktree
+        ? isWithin(canonical, canonicalWorktree)
+        : isWithin(path, entry.worktree));
+      if (!matchesTarget) continue;
+    }
     /** @type {UnlinkedLink[]} */
     const failed = [];
     for (const item of entry.links) {

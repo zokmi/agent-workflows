@@ -1,18 +1,18 @@
 // @ts-check
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import test from 'node:test';
 import { escapeGitignore, formatResult, isWorktreeRemoval, linkWorktreeNodeModules } from '../hooks/link-node-modules.mjs';
 import { createRepoWithWorktree, git, tempRoot, write } from './helpers.mjs';
 
 /**
- * 判斷路徑是否為指向指定目錄的連結。
+ * 判斷連結是否指向指定的實體目錄，接受 Windows 短路徑與長路徑的不同表示。
  * @param {string} link 連結
  * @param {string} target 目標
  */
 function linksTo(link, target) {
-  return lstatSync(link).isSymbolicLink() && resolve(readlinkSync(link)).toLowerCase() === resolve(target).toLowerCase();
+  return lstatSync(link).isSymbolicLink() && relative(realpathSync.native(link), realpathSync.native(target)) === '';
 }
 
 test('lock 相同且 worktree 沒有 node_modules 時建立連結，根目錄預設略過', (t) => {

@@ -38,7 +38,7 @@ test('PowerShell 不把反斜線當跳脫字元，反引號才是；重新導向
   const cwd = resolve('/base');
   assert.deepEqual(
     parseWorktreeRemove('cd "C:\\x\\"; git worktree remove "C:\\wt"', cwd, 'powershell'),
-    [resolve('C:\\wt')],
+    [resolve(cwd, 'C:\\x\\', 'C:\\wt')],
   );
   assert.deepEqual(parseWorktreeRemove('git worktree remove my` wt', cwd, 'powershell'), [resolve(cwd, 'my wt')]);
   assert.deepEqual(parseWorktreeRemove('git worktree remove ../wt>nul', cwd), [resolve(cwd, '../wt')]);
@@ -122,7 +122,12 @@ test('移除被拒或失敗後依清單還原連結；其他呼叫不提前還�
   assert.equal(runGuard(removal, env).status, 0);
   assert.equal(runGuard(removal2, env).status, 0);
   assert.equal(existsSync(webLink) || existsSync(wt2Link), false);
-  runRestore({ ...removal2, hook_event_name: 'PostToolUseFailure' }, env);
+  const wt2Alias = join(root, 'wt2-alias');
+  symlinkSync(wt2, wt2Alias, 'junction');
+  const aliasRemoval2 = { ...removal2, tool_input: { command: `git worktree remove "${wt2Alias}"` } };
+  const restore2 = runRestore({ ...aliasRemoval2, hook_event_name: 'PostToolUseFailure' }, env);
+  assert.equal(restore2.status, 0, restore2.stderr);
+  assert.ok(existsSync(wt2Link), '以同一 worktree 的路徑別名觸發還原');
   assert.ok(lstatSync(wt2Link).isSymbolicLink());
   assert.equal(existsSync(webLink), false);
   runRestore({ ...removal, hook_event_name: 'PostToolUseFailure' }, env);
@@ -134,6 +139,27 @@ test('移除被拒或失敗後依清單還原連結；其他呼叫不提前還�
   runRestore(removal, env);
   assert.equal(existsSync(wt), false);
   assert.ok(existsSync(join(main, 'web', 'node_modules', 'pkg', 'index.js')));
+});
+
+test('本次目標子目錄已移除時，以清單中的 worktree 路徑比對', (t) => {
+  const { root, cleanup } = tempRoot();
+  t.after(cleanup);
+  const { main, wt } = createRepoWithWorktree(root);
+  const alias = join(root, 'wt-alias');
+  symlinkSync(wt, alias, 'junction');
+  const state = join(root, 'state');
+  const link = join(alias, 'web', 'node_modules');
+  const target = join(main, 'web', 'node_modules');
+  const entry = join(state, 'pending-s1', 'legacy.json');
+  write(entry, JSON.stringify({ worktree: alias, links: [{ link, target }] }));
+
+  const r = runRestore({
+    session_id: 's1', tool_name: 'ExitWorktree', hook_event_name: 'PostToolUseFailure',
+    cwd: join(alias, 'removed-subdir'), tool_input: { action: 'remove' },
+  }, { WORKTREE_ENV_HOOKS_STATE_DIR: state });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(link), 'worktree 仍存在時還原其他位置的連結');
+  assert.equal(existsSync(entry), false);
 });
 
 test('解析各種 git worktree remove 寫法', () => {
