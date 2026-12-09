@@ -2,7 +2,7 @@
 
 `agent-roster audit` 以啟發式規則擷取反引號內的名稱：同一行出現技能、子代理、插件、叫用、派等關鍵字時，收帶冒號、含連字號或已知的名稱；沒有關鍵字時，只收前綴為已安裝插件的冒號名稱，以及含連字號的已知名稱。結果仍會有誤判與漏判，每一項都要讀原文確認後才列入修正。
 
-偵測涵蓋 user、project、local 三層設定的插件啟用狀態，專案範圍的安裝優先於使用者範圍。技能可為一般目錄、符號連結或 junction；插件 manifest 的 `skills`、`agents`、`commands` 可指向目錄或單一檔案。
+預設的 Claude Code 模式偵測 user、project、local 三層設定的插件啟用狀態，專案範圍的安裝優先於使用者範圍。插件 manifest 的 `skills`、`agents`、`commands` 可指向目錄或單一檔案。`--agent codex` 盤點使用者及專案 `.agents/skills` 的技能，並讀取預設的使用者與專案 `AGENTS.md`。兩者都能讀取以符號連結或 junction 安裝的本機使用者技能。
 
 ## 輸出欄位
 

@@ -10,12 +10,12 @@
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.4
+git switch --detach v0.2.5
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.4` 是指定版本的示例。要使用 coding-style 時須選擇包含該技能的版本。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.5` 是指定版本的示例，包含 `coding-style` 與 `agent-roster`。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -59,11 +59,11 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 
 ## 健檢工作流與產生子代理
 
-`agent-roster` 先執行 `detect` 與 `audit`：讀取 Claude Code 設定與插件安裝紀錄，列出已安裝的插件、技能、子代理與指令，再比對使用者與專案的 `CLAUDE.md`、`AGENTS.md`（含 `@` 匯入）及技能說明檔中的引用。結果分為找不到、插件已停用、沒有接上工作流、插件未被引用與同名重複定義。Agent 逐項確認並排除誤判後提出修正：共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。判讀方式見 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)。
+`agent-roster` 用 `detect` 與 `audit` 盤點已安裝項目，並核對工作流文件引用。Claude Code 模式讀取插件、技能、子代理與指令。Codex 模式在兩個命令都加 `--agent codex`，檢查使用者及專案的 `AGENTS.md` 和 `.agents/skills`。健檢列出找不到、已停用、未被引用及重複定義的項目。Agent 確認結果後提出修正。共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)
 
 接著依偵測結果，從 [範本清單](skills/agent-roster/references/catalog.md) 挑出適用的子代理。通用範本寫入 `~/.claude/agents/`，包括獨立唯讀審核者、截圖核對者，以及 SDD 的實作者與審查者。專案層級範本先依 [探測步驟](skills/agent-roster/references/project-probe.md) 取得附路徑佐證的事實，再產生後端風險檢查、前端一致性檢查與 SQL 腳本審查，寫入 `<Git 根>/.claude/agents/`。
 
-寫入前，agent 會列出每個檔案的狀態：WouldInstall、Unchanged、WouldUpdate、Newer 或 Conflict，取得你的同意後才以 `install` 子命令寫入；路徑含連結時拒絕寫入。健檢只讀取家目錄與專案根目錄內的本機檔案，專案與插件中指向外部或遠端共享的連結一律略過。審查型子代理不授予 Edit、Write 等檔案寫入工具，但保留 Bash 讀取差異與執行測試，改檔限制由子代理本文約束。產生的檔案帶有管理標記與內容雜湊，可用 `node "<已安裝技能目錄>/agent-roster/bin/agent-roster.mjs" inspect <檔案>` 查看是否被手動修改過。手寫或已修改的檔案一律保留。Codex 只輸出產生的內容，不寫檔。Claude Code 直接安裝時用 `/agent-roster`，插件安裝時用 `/agent-workflows:agent-roster`。
+寫入前，agent 會列出每個檔案的狀態（WouldInstall、Unchanged、WouldUpdate、Newer 或 Conflict），取得你的同意後才以 `install` 寫入。安裝器拒絕含連結的目的地路徑，取代既有檔案前會再次核對內容。健檢允許跟隨本機使用者技能的安裝連結，也可用 `--file` 指定額外的本機文件。專案與插件內指向範圍外或遠端共享的連結會略過。審查型子代理的工具白名單排除 Edit 和 Write，保留 Bash 讀取差異與執行測試，改檔限制由子代理本文約束。可用 `node "<已安裝技能目錄>/agent-roster/bin/agent-roster.mjs" inspect <檔案>` 查看管理標記與手動修改狀態。Codex 會在對話中提供產生的子代理內容。Claude Code 直接安裝時用 `/agent-roster`，插件安裝時用 `/agent-workflows:agent-roster`。
 
 ## 手動同步 checkout
 

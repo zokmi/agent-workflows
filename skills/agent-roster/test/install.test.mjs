@@ -1,7 +1,8 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,6 +22,20 @@ function setup(t) {
   writeFileSync(candidate, body('內容'));
   const agents = join(root, 'agents');
   return { root, candidate, agents, destination: join(agents, 'demo.md'), body };
+}
+
+/** 在指定的檔案操作前加入測試動作，結束後還原內建模組。 */
+function beforeFileOperation(t, operation, before) {
+  const original = fs[operation];
+  const mock = t.mock.method(fs, operation, (...args) => {
+    before(...args);
+    return original(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
 }
 
 test('installAgent 依狀態寫入，重跑為 Unchanged，衝突需 overwrite', (t) => {
@@ -43,6 +58,49 @@ test('installAgent 可更新同範本舊版，並拒絕未通過驗證的候選�
   assert.throws(() => installAgent(candidate, join(root, 'agents', 'other.md')), /未通過驗證/);
   writeFileSync(candidate, readFileSync(candidate, 'utf8').replace('tools: Read', 'tools: Read, Edit'));
   assert.throws(() => installAgent(candidate, destination), /未通過驗證/);
+});
+
+test('建立時不覆蓋原子發布前才出現的檔案，即使給定 overwrite', (t) => {
+  const { candidate, agents, destination } = setup(t);
+  const createCompetingFile = (_temporary, target) => {
+    if (target === destination) writeFileSync(destination, '其他程序寫入', { flag: 'wx' });
+  };
+  beforeFileOperation(t, 'renameSync', createCompetingFile);
+  beforeFileOperation(t, 'linkSync', createCompetingFile);
+  assert.deepEqual(installAgent(candidate, destination, { overwrite: true }), { status: 'Conflict', written: false });
+  assert.equal(readFileSync(destination, 'utf8'), '其他程序寫入');
+  assert.deepEqual(readdirSync(agents), ['demo.md']);
+});
+
+test('更新前重新檢查並保留暫存階段發生的手動修改', (t) => {
+  const { candidate, agents, destination, body } = setup(t);
+  mkdirSync(agents);
+  writeFileSync(destination, body('舊內容'));
+  const writeOriginal = fs.writeFileSync;
+  beforeFileOperation(t, 'writeFileSync', (path) => {
+    if (String(path).endsWith('.tmp')) writeOriginal(destination, '其他程序編輯');
+  });
+  assert.deepEqual(installAgent(candidate, destination, { overwrite: true }), { status: 'Conflict', written: false });
+  assert.equal(readFileSync(destination, 'utf8'), '其他程序編輯');
+  assert.deepEqual(readdirSync(agents), ['demo.md']);
+});
+
+test('同一目的地的第二次安裝要求稍後重試', (t) => {
+  const { root, candidate, agents, destination, body } = setup(t);
+  const competing = join(root, 'competing.md');
+  writeFileSync(competing, body('其他候選內容'));
+  mkdirSync(agents);
+  writeFileSync(destination, body('舊內容'));
+  let triedConcurrentInstall = false;
+  beforeFileOperation(t, 'writeFileSync', (path) => {
+    if (!String(path).endsWith('.tmp') || triedConcurrentInstall) return;
+    triedConcurrentInstall = true;
+    assert.throws(() => installAgent(competing, destination, { overwrite: true }), /安裝中/);
+  });
+  assert.deepEqual(installAgent(candidate, destination), { status: 'WouldUpdate', written: true });
+  assert.equal(triedConcurrentInstall, true);
+  assert.equal(readFileSync(destination, 'utf8'), readFileSync(candidate, 'utf8'));
+  assert.deepEqual(readdirSync(agents), ['demo.md']);
 });
 
 test('路徑含 junction／符號連結或目的地為硬連結時拒絕寫入', (t) => {

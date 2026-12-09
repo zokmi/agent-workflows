@@ -41,13 +41,13 @@ function skillDirDocs(reader, dir) {
 }
 
 /**
- * 找出工作流文件：使用者與專案的 CLAUDE.md、AGENTS.md 及其 `@` 匯入，加上使用者與專案技能的說明檔。
+ * 依執行環境找出工作流指令、`@` 匯入及使用者與專案技能的說明檔。
  * 匯入範圍依「被匯入檔案的實際位置」決定，不沿用上層：位於專案內的文件來源不一定可信，其匯入只限專案根目錄內；
  * 其他文件（使用者自己的）可匯入家目錄與專案內的檔案。路徑上的連結不得指向範圍外或遠端共享。
  * 回傳的路徑已展開連結，之後讀取不會再經過連結。
- * @param {{ home: string, project?: string, extra?: string[] }} options extra 為 CLI 指定的額外文件，可在本機任何位置，但不得經由連結指向遠端
+ * @param {{ home: string, project?: string, extra?: string[], agent?: import('./inventory.mjs').AuditAgent }} options extra 為 CLI 指定的額外本機文件
  */
-export function discoverFiles({ home, project, extra = [] }) {
+export function discoverFiles({ home, project, extra = [], agent = 'claude' }) {
   const projectRoots = project ? [project] : [];
   const userRoots = [home, ...projectRoots];
   /** 本機任何位置（所在磁碟根目錄），只排除遠端。 @param {string} path */
@@ -58,9 +58,13 @@ export function discoverFiles({ home, project, extra = [] }) {
   const userReal = userRoots.map(realRoot);
   const importRoots = (real) => (project && isWithin(real, projectReal) ? projectReal : userReal);
   /** @type {{ path: string, roots: string[] }[]} */
-  const queue = [join(home, '.claude', 'CLAUDE.md'), ...extra].map((path) => ({ path: resolve(path), roots: anyLocal(path) }));
+  const codex = agent === 'codex';
+  const userInstruction = codex ? join(home, '.codex', 'AGENTS.md') : join(home, '.claude', 'CLAUDE.md');
+  const skillRoot = codex ? '.agents' : '.claude';
+  const queue = [userInstruction, ...extra].map((path) => ({ path: resolve(path), roots: anyLocal(path) }));
   if (project) {
-    for (const name of ['CLAUDE.md', 'AGENTS.md', join('.claude', 'CLAUDE.md')]) queue.push({ path: join(project, name), roots: projectRoots });
+    const projectInstructions = codex ? ['AGENTS.md'] : ['CLAUDE.md', 'AGENTS.md', join('.claude', 'CLAUDE.md')];
+    for (const name of projectInstructions) queue.push({ path: join(project, name), roots: projectRoots });
   }
   /** @type {Map<string, string>} */
   const visited = new Map();
@@ -82,7 +86,7 @@ export function discoverFiles({ home, project, extra = [] }) {
     }
   }
   // 使用者技能可能來自第三方，逐一以技能目錄的實際位置為範圍展開連結後才讀取。
-  for (const { path: dir, reader } of userEntries(join(home, '.claude', 'skills'))) {
+  for (const { path: dir, reader } of userEntries(join(home, skillRoot, 'skills'))) {
     if (reader.kind(dir) !== 'dir') continue;
     for (const path of skillDirDocs(reader, dir)) {
       const real = safeRealPath(path, [dir]);
@@ -90,7 +94,7 @@ export function discoverFiles({ home, project, extra = [] }) {
     }
   }
   if (project) {
-    for (const path of skillDocs(createReader(project), join(project, '.claude', 'skills'))) {
+    for (const path of skillDocs(createReader(project), join(project, skillRoot, 'skills'))) {
       const real = safeRealPath(path, projectRoots);
       if (real) accept(real);
     }

@@ -182,3 +182,27 @@ test('CLI detect 與 audit 輸出 JSON，並讀取 --available 清單', (t) => {
   assert.equal(findings.some((item) => item.ref === 'ghost-skill'), false, '--available 內的名稱視為內建');
   assert.equal(cli(['audit', '--bogus']).status, 2);
 });
+
+test('CLI 依 agent 分開健檢，掃描 Codex 指令與使用者及專案技能', (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'agent-roster-host-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  const project = join(root, 'project');
+  put(join(home, '.codex', 'AGENTS.md'), '叫用 `codex-only` 與 `claude-only` 技能。\n');
+  put(join(home, '.agents', 'skills', 'codex-only', 'SKILL.md'), '---\nname: codex-only\n---\n叫用 `missing-skill` 技能。\n');
+  put(join(project, '.agents', 'skills', 'project-codex', 'SKILL.md'), '---\nname: project-codex\n---\n');
+  put(join(project, 'AGENTS.md'), '叫用 `project-codex` 技能。\n');
+  put(join(home, '.claude', 'CLAUDE.md'), '叫用 `claude-only` 與 `codex-only` 技能。\n');
+  put(join(home, '.claude', 'skills', 'claude-only', 'SKILL.md'), '---\nname: claude-only\n---\n');
+
+  const codex = spawnSync(process.execPath, [entry, 'audit', '--home', home, '--project', project, '--agent', 'codex'], { encoding: 'utf8' });
+  assert.equal(codex.status, 0, codex.stderr);
+  const codexAudit = JSON.parse(codex.stdout);
+  assert.deepEqual(codexAudit.findings.map((item) => item.ref).sort(), ['claude-only', 'missing-skill']);
+  assert.equal(codexAudit.summary.ok, 2);
+  assert.deepEqual(codexAudit.unusedPlugins, []);
+
+  const claude = spawnSync(process.execPath, [entry, 'audit', '--home', home, '--project', project], { encoding: 'utf8' });
+  assert.equal(claude.status, 0, claude.stderr);
+  assert.deepEqual(JSON.parse(claude.stdout).findings.map((item) => item.ref).sort(), ['codex-only', 'project-codex']);
+});

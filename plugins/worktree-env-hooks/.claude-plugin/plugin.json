@@ -1,6 +1,6 @@
 {
   "name": "worktree-env-hooks",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "author": { "name": "zokmi" },
   "license": "Apache-2.0",
   "description": "讓 worktree 共用主 checkout 的 node_modules、修剪 Angular 測試快取，並在移除 worktree 前保護連結與工作檔。"

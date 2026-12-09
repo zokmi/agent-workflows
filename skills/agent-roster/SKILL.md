@@ -14,9 +14,9 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 全程唯讀。
 
 1. 把執行環境目前列出的技能與子代理名稱（含內建項目，例如系統提示中的可用技能與 Agent 類型清單）寫到暫存檔，每行一個。這份清單用來辨識磁碟上找不到定義檔的內建項目。
-2. 在目標專案的工作目錄執行 `agent-roster detect`，取得已安裝的插件（含啟用狀態與範圍）、技能、子代理、指令，以及同名的重複定義。不在 Git 專案內時，只檢查使用者層級。
-3. 執行 `agent-roster audit --available <暫存檔>`。它會追蹤使用者與專案的 `CLAUDE.md`、`AGENTS.md` 及其 `@` 匯入，並讀取使用者與專案技能的說明檔，比對每個引用。要額外納入的文件用 `--file <路徑>` 指定。
-4. Codex 環境沒有 Claude Code 的插件設定，只回報 `~/.agents/skills` 的技能，並說明插件與子代理未檢查。
+2. 在目標專案的工作目錄執行 `agent-roster detect`。Claude Code 為預設環境，會列出插件、技能、子代理與指令。在 Codex 執行 `agent-roster detect --agent codex`，盤點使用者與專案 `.agents/skills` 的技能。不在 Git 專案內時，只檢查使用者層級。
+3. 沿用同一執行環境，執行 `agent-roster audit --available <暫存檔>` 或 `agent-roster audit --agent codex --available <暫存檔>`。Claude Code 模式讀取 `CLAUDE.md`、專案 `AGENTS.md` 與 `.claude/skills` 的說明檔。Codex 模式讀取 `~/.codex/AGENTS.md`、專案 `AGENTS.md` 與 `.agents/skills` 的說明檔。兩種模式都會追蹤指令文件的 `@` 匯入。要額外納入的文件用 `--file <路徑>` 指定。
+4. 回報 Codex 結果時，說明檔案盤點範圍是技能。可用的插件或子代理名稱若已由執行環境列出，可透過 `--available` 供引用比對。
 
 ## 2. 修正工作流
 
@@ -31,7 +31,7 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 - **使用者私人指令**（例如 `~/.claude/CLAUDE.md`）與**專案指令**（例如 `<Git 根>/CLAUDE.md`）：提供修改差異，取得使用者同意後才寫入。
 - **插件啟用狀態**：只說明要啟用或停用哪個插件及其影響，由使用者自行調整設定。
 
-修正後重跑 `agent-roster audit`，確認已處理的項目消失，並列出刻意保留的項目及理由。
+修正後重跑第 1 節的同一條 `agent-roster audit` 命令，沿用環境、掃描範圍與 `--available` 清單。確認已處理的項目消失，並列出刻意保留的項目及理由。
 
 ## 3. 選擇子代理
 
@@ -55,7 +55,7 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 4. 輸出語言與 `model` 依使用者的全域或專案指令。沒有指定時，語言沿用對話語言，並省略 `model` 行。
 5. 產出不得含憑證、真實客戶資料、工單內文、主機位址或個人信箱。
 6. `{{PROJECT_NAME}}`、`{{SCOPE_PATHS}}` 等會進入 frontmatter 的值，移除冒號接空白、井號與開頭的括號或引號；無法改寫時，以雙引號包住整個 description 並跳脫內部引號。
-7. 候選檔先寫到暫存目錄，檔名為 `<name>.md`。依序執行 `agent-roster stamp <候選檔>`、`agent-roster validate <候選檔>`；validate 未通過就修正後重新蓋章，不得進入預覽。validate 會擋下 `name`、`description`、`tools`、`model` 以外或重複的 frontmatter 行、含引號或反斜線的 `tools`，以及唯讀範本缺少 `tools` 或含白名單以外工具的情況。唯讀範本只允許 Read、Grep、Glob、Bash、LSP、WebFetch、WebSearch，以及名稱含讀取動詞且不含寫入動詞的 MCP 工具。再用 `agent-roster status <候選檔> <目的地>` 取得狀態。status 以退出碼 1 表示 Newer 或 Conflict，串接指令時不可忽略。
+7. 準備安裝至 Claude Code 時，先把候選檔寫到暫存目錄，檔名為 `<name>.md`。依序執行 `agent-roster stamp <候選檔>`、`agent-roster validate <候選檔>`；validate 未通過就修正後重新蓋章，不得進入預覽。validate 會擋下 `name`、`description`、`tools`、`model` 以外或重複的 frontmatter 行、含引號或反斜線的 `tools`，以及唯讀範本缺少 `tools` 或含白名單以外工具的情況。唯讀範本只允許 Read、Grep、Glob、Bash、LSP、WebFetch、WebSearch，以及名稱含讀取動詞且不含寫入動詞的 MCP 工具。再用 `agent-roster status <候選檔> <目的地>` 取得狀態。status 以退出碼 1 表示 Newer 或 Conflict，串接指令時不可忽略。
 
 ## 5. 預覽與確認
 
@@ -76,7 +76,7 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 ## 6. 寫入與驗證
 
-1. 對使用者同意的每個候選檔執行 `agent-roster install <候選檔> <目的地>`，不要自行複製檔案。它在同一次執行內驗證、判定狀態並以暫存檔改名的方式寫入；目的地路徑含符號連結、junction 或硬連結時拒絕寫入。只有使用者針對該檔同意覆寫 Conflict 或 Newer 時，才加 `--overwrite`。不提交、不推送。
+1. 對使用者同意的每個候選檔執行 `agent-roster install <候選檔> <目的地>`。安裝器以暫存檔發布內容，首次建立需使用支援硬連結的檔案系統。它會拒絕同時安裝同一目的地、拒絕含連結的目的地路徑，並在取代既有檔案前再次核對原內容。只有使用者針對該檔同意覆寫 Conflict 或 Newer 時，才加 `--overwrite`。寫入後由使用者決定是否提交或推送。
 2. 對每個目的地重跑 `agent-roster status` 與 `agent-roster validate`，結果都應為 Unchanged 與 PASS。
 3. 專案層級的檔案會出現在 Git 狀態中，請使用者決定要提交給團隊，還是加入忽略清單。
 4. 提醒使用者開新工作階段或重新載入後，新的子代理才會生效。

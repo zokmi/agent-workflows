@@ -17,9 +17,9 @@ const usage = `用法：
   agent-roster install <候選檔> <目的地> [--overwrite]
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
-  agent-roster detect [--home <目錄>] [--project <目錄>]
+  agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
-  agent-roster audit [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
+  agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
                                            比對工作流文件的引用與已安裝項目；--available 為執行環境列出的
                                            技能與子代理名稱（每行或以逗號分隔），用來辨識內建項目
 
@@ -58,10 +58,13 @@ function gitRoot() {
 /** 解析 detect 與 audit 共用的選項。 @param {string[]} args */
 function scanOptions(args) {
   const { values } = parseArgs({ args, options: {
-    home: { type: 'string' }, project: { type: 'string' }, available: { type: 'string' }, file: { type: 'string', multiple: true },
+    agent: { type: 'string', default: 'claude' }, home: { type: 'string' }, project: { type: 'string' },
+    available: { type: 'string' }, file: { type: 'string', multiple: true },
   } });
+  const { agent } = values;
+  if (agent !== 'claude' && agent !== 'codex') throw new Error('--agent 必須為 claude 或 codex');
   const available = values.available ? readFileSync(values.available, 'utf8').split(/[\r\n,]+/).map((name) => name.trim().replace(/^\//, '')).filter(Boolean) : [];
-  return { home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
+  return { agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
 }
 
 /** 執行子命令並回傳退出碼。 @param {string[]} argv */
@@ -102,14 +105,15 @@ function run(argv) {
     return 0;
   }
   if (command === 'detect') {
-    const { home, project } = scanOptions(args);
-    console.log(JSON.stringify({ home, project: project ?? null, ...detect({ home, project }) }, null, 2));
+    const options = scanOptions(args);
+    console.log(JSON.stringify({ agent: options.agent, home: options.home, project: options.project ?? null, ...detect(options) }, null, 2));
     return 0;
   }
   if (command === 'audit') {
-    const { home, project, available, extra } = scanOptions(args);
-    const inventory = detect({ home, project });
-    console.log(JSON.stringify({ home, project: project ?? null, ...audit(inventory, discoverFiles({ home, project, extra }), available) }, null, 2));
+    const options = scanOptions(args);
+    const inventory = detect(options);
+    const report = audit(inventory, discoverFiles(options), options.available);
+    console.log(JSON.stringify({ agent: options.agent, home: options.home, project: options.project ?? null, ...report }, null, 2));
     return 0;
   }
   console.error(usage);

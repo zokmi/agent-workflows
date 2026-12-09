@@ -8,7 +8,7 @@ import { isWithin, pathKey } from './paths.mjs';
  * @typedef {object} Item
  * @property {'skill' | 'agent' | 'command'} type 項目類型
  * @property {string} name 叫用名稱；插件項目為 `插件:名稱`
- * @property {string} source 來源：user、project、codex 或 plugin:<插件 ID>
+ * @property {string} source 來源：user、project 或 plugin:<插件 ID>
  * @property {string} path 定義檔的絕對路徑
  * @property {string} description frontmatter 的單行說明，沒有時為空字串
  * @property {boolean} enabled 目前是否可用；插件停用時為 false
@@ -27,6 +27,7 @@ import { isWithin, pathKey } from './paths.mjs';
  */
 
 /** @typedef {{ plugins: Plugin[], items: Item[], duplicates: { name: string, type: string, sources: string[] }[] }} Inventory */
+/** @typedef {'claude' | 'codex'} AuditAgent 健檢的執行環境 */
 /** @typedef {import('./fs-guard.mjs').Reader} Reader */
 
 /** 取得 frontmatter 單行欄位值，忽略多行純量。 @param {string} text @param {string} key */
@@ -106,25 +107,33 @@ function manifestPaths(root, value, fallback) {
 }
 
 /**
- * 偵測 Claude Code（與 Codex 技能目錄）已安裝的插件、技能、子代理與指令。
+ * 依執行環境偵測已安裝的項目。Codex 模式只掃描使用者與專案的技能目錄。
  * 使用者自己的目錄直接讀取；專案與第三方插件的內容不可信，透過有 guard 的讀取器存取。
- * @param {{ home: string, project?: string }} options home 為使用者家目錄；project 為 Git 根目錄
+ * @param {{ home: string, project?: string, agent?: AuditAgent }} options 家目錄、Git 根目錄與執行環境
  * @returns {Inventory}
  */
-export function detect({ home, project }) {
+export function detect({ home, project, agent = 'claude' }) {
+  const projectReader = project ? createReader(project) : undefined;
+  /** @type {Plugin[]} */
+  const plugins = [];
+  /** @type {Item[]} */
+  const items = [];
+  if (agent === 'codex') {
+    for (const { path, reader } of userEntries(join(home, '.agents', 'skills'))) {
+      items.push(...scanSkills(reader, path, 'user', true, undefined, true));
+    }
+    if (project && projectReader) items.push(...scanSkills(projectReader, join(project, '.agents', 'skills'), 'project', true));
+    return summarizeInventory(plugins, items);
+  }
+
   const claude = join(home, '.claude');
   const user = createReader();
-  const projectReader = project ? createReader(project) : undefined;
   const settings = [user.readJson(join(claude, 'settings.json')),
     ...(project && projectReader ? [projectReader.readJson(join(project, '.claude', 'settings.json')), projectReader.readJson(join(project, '.claude', 'settings.local.json'))] : [])];
   /** @type {Record<string, boolean>} */
   const enabledMap = Object.assign(Object.create(null), ...settings.map((json) => json?.enabledPlugins ?? {}));
   const installed = user.readJson(join(claude, 'plugins', 'installed_plugins.json'))?.plugins ?? {};
 
-  /** @type {Plugin[]} */
-  const plugins = [];
-  /** @type {Item[]} */
-  const items = [];
   for (const [id, entries] of Object.entries(installed)) {
     if (!Array.isArray(entries)) continue;
     // 專案或 local 範圍的安裝會覆蓋使用者範圍，優先採用。
@@ -148,16 +157,19 @@ export function detect({ home, project }) {
   for (const { path, reader } of userEntries(join(claude, 'skills'))) items.push(...scanSkills(reader, path, 'user', true, undefined, true));
   for (const { path, reader } of userEntries(join(claude, 'agents'))) items.push(...scanFiles(reader, path, 'agent', 'user', true, undefined, 2));
   for (const { path, reader } of userEntries(join(claude, 'commands'))) items.push(...scanFiles(reader, path, 'command', 'user', true, undefined, 2));
-  for (const { path, reader } of userEntries(join(home, '.agents', 'skills'))) items.push(...scanSkills(reader, path, 'codex', true, undefined, true));
   if (project && projectReader) {
     items.push(...scanSkills(projectReader, join(project, '.claude', 'skills'), 'project', true));
     items.push(...scanFiles(projectReader, join(project, '.claude', 'agents'), 'agent', 'project', true));
     items.push(...scanFiles(projectReader, join(project, '.claude', 'commands'), 'command', 'project', true));
   }
+  return summarizeInventory(plugins, items);
+}
 
+/** 計算同一執行環境內啟用項目的重複定義。 @param {Plugin[]} plugins @param {Item[]} items */
+function summarizeInventory(plugins, items) {
   /** @type {Map<string, string[]>} */
   const seen = new Map();
-  for (const item of items.filter((candidate) => candidate.enabled && candidate.source !== 'codex')) {
+  for (const item of items.filter((candidate) => candidate.enabled)) {
     const key = `${item.type}\u0000${item.name}`;
     seen.set(key, [...(seen.get(key) ?? []), item.source]);
   }
