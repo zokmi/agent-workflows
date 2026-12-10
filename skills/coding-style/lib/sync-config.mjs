@@ -118,6 +118,20 @@ function relativeGlobs(directory, pattern) {
 }
 
 /**
+ * 依既有檔案的換行格式轉換產生的 LF 文字。第一個換行是 CRLF 時改用 CRLF，
+ * 讓 core.autocrlf 簽出的產物在內容相同時仍判為已同步；檔案不存在、為空或使用 LF 時維持 LF。
+ * 與 EditorConfig 寫入相同，只依第一個換行判定；混用換行的檔案會在下次同步時統一成該格式。
+ * @param {Buffer | null} previous 原有檔案內容，檔案不存在時傳入 null。
+ * @param {string} text 以 LF 換行的產生內容。
+ * @returns {Buffer} 換行與原檔一致的完整檔案位元組。
+ */
+function matchNewline(previous, text) {
+  const firstLf = previous?.indexOf(0x0a) ?? -1;
+  const crlf = previous !== null && firstLf > 0 && previous[firstLf - 1] === 0x0d;
+  return Buffer.from(crlf ? text.replaceAll('\n', '\r\n') : text);
+}
+
+/**
  * 比對當前與預期產物的精確位元組。
  * @param {string} path
  * @param {Buffer | null} current
@@ -156,7 +170,8 @@ export function planSync({ root, config, files }) {
     const declaredType = packageType(directory, path => files.read(path));
     const excludes = exclusionPatterns('typescript', config).flatMap(pattern => relativeGlobs(directory, pattern));
     const path = posix.join(directory, eslintOutput);
-    entries.push(syncEntry(path, files.read(path), Buffer.from(renderEslintNaming(config, declaredType ?? 'commonjs', excludes)),
+    const current = files.read(path);
+    entries.push(syncEntry(path, current, matchNewline(current, renderEslintNaming(config, declaredType ?? 'commonjs', excludes)),
       importExample(name, declaredType)));
   }
   return entries;

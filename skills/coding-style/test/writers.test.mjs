@@ -180,6 +180,52 @@ test('同步規劃在相同的磁碟和快照輸入辨識兩個 ESLint 根並產
   );
 });
 
+test('ESLint 產物沿用既有 CRLF 換行，內容相同時判為已同步', context => {
+  const root = projectRoot(context);
+  const config = configFor(root);
+  const output = 'web/eslint.naming.generated.js';
+  const snapshot = /** @type {Map<string, Buffer>} */ (new Map([
+    ['web/package.json', Buffer.from('{"type":"module"}')],
+    ['web/eslint.config.mjs', fixture('mixed/web/eslint-config.txt')],
+  ]));
+  const paths = [...snapshot.keys(), output];
+  const plan = () => planSync({ root, config, files: { paths, read: path => snapshot.get(path) ?? null } })
+    .find(entry => entry.path === output);
+
+  const missing = plan();
+  assert.equal(missing?.status, 'missing');
+  const lf = missing?.expected ?? Buffer.alloc(0);
+  assert.ok(!lf.includes('\r\n'), '新建產物維持 LF');
+
+  snapshot.set(output, lf);
+  assert.equal(plan()?.status, 'unchanged', '既有 LF 產物維持 LF');
+
+  const crlf = Buffer.from(lf.toString().replaceAll('\n', '\r\n'));
+  snapshot.set(output, crlf);
+  const converted = plan();
+  assert.equal(converted?.status, 'unchanged', 'autocrlf 簽出的 CRLF 產物不應判為需更新');
+  assert.ok(converted?.expected.equals(crlf));
+
+  snapshot.set(output, Buffer.from('// stale\r\n'));
+  const stale = plan();
+  assert.equal(stale?.status, 'changed', '內容不同時仍判為需更新');
+  assert.ok(stale?.expected.equals(crlf), '更新時保留原檔的 CRLF');
+
+  /** @type {[string, Buffer][]} */
+  const boundaries = [['空檔', Buffer.alloc(0)], ['開頭即 LF', Buffer.from('\nstale\r\n')]];
+  for (const [label, bytes] of boundaries) {
+    snapshot.set(output, bytes);
+    const boundary = plan();
+    assert.equal(boundary?.status, 'changed', label);
+    assert.ok(boundary?.expected.equals(lf), label + '維持 LF');
+  }
+
+  snapshot.set(output, Buffer.from(lf.toString().replace('\n', '\r\n')));
+  const mixed = plan();
+  assert.equal(mixed?.status, 'changed', '混用換行時需更新');
+  assert.ok(mixed?.expected.equals(crlf), '混用換行依第一個換行統一為 CRLF');
+});
+
 test('ESLint 匯入說明依設定的副檔名跨越 ESM 與 CommonJS', context => {
   const root = projectRoot(context);
   const config = configFor(root);
