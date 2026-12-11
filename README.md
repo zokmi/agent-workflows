@@ -1,6 +1,6 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用四個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用五個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10 審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
 
 ## 安裝指定版本
 
@@ -23,6 +23,7 @@ node scripts/install.mjs
 ### 升級已有的技能副本
 
 1. 取得目標版本，執行 `node scripts/install.mjs --preview`。從 0.1.x 升級時，已有的 `development-workflow` 副本可能因新增規範提案步驟而回報 `Conflict`，新技能會顯示 `WouldInstall`。
+   從 0.2.8 或更早版本升級時，若使用者技能目錄已有自行放置的 `iso27001-secure-code-review`，內容不同會回報 `Conflict`；採插件安裝時則會與插件技能同名並存。依下一步確認後移出舊副本，只保留本插件版本。
 2. 逐一比對舊版 Release 內的技能目錄與發生衝突的安裝目錄，包括額外檔案。例如執行 `git diff --no-index -- "<舊版技能目錄>" "<本機技能目錄>"` 查看差異。有本機修改或無法確認來源時，保留原件，由維護者決定需要保留或合併的內容。
 3. 確認為未修改的舊版副本後，將整個舊技能目錄移到兩個 agent 技能搜尋目錄以外的獨立備份位置。再次預覽應顯示 `WouldInstall`，執行安裝後重跑預覽，核對所有技能均為 `Unchanged`。連結安裝在原 checkout 以 `--link --preview` 核對。
 

@@ -19,7 +19,7 @@
 
 - `~/.codex/AGENTS.md` 的 SQL 規範已納入共用檔。Redmine 本機撰寫指令轉為條件式整合，缺本機指南時依實際可用的 Redmine 技能。RTK、Claude 子代理模型偏好、Orca、Herdr 各自在原環境管理。Claude 選裝的 post-edit 可接替原有排版 hook。
 - 原指南要求首次提交前並行做審查，全域 Claude 指令另要求交付前覆核。共用規範保留兩個時點。Hook 觸發範圍見 [核對紀錄](claude-hooks.md)。
-- Claude 官方 `code-review` 有安裝紀錄但在全域設定明示停用。Codex 有 `code-review:code-review`，ISO 技能位於 Claude 使用者技能目錄。`security-guidance` 提供背景審查，能否獨立叫用 `security-review` 依執行環境確認。
+- Claude 官方 `code-review` 有安裝紀錄但在全域設定明示停用。Codex 有 `code-review:code-review`，ISO 技能原位於 Claude 使用者技能目錄，v0.2.9 起併入本插件的 `skills/iso27001-secure-code-review/`，兩個 agent 共用。`security-guidance` 提供背景審查，能否獨立叫用 `security-review` 依執行環境確認。
 - Claude 使用原生 worktree，其他 agent 依其工作區與專案規範。BDD 舊指南提及的未提交本機腳本與舊服務地址已移除，改用實際安裝的 BDD 技能與本輪環境。
 - `agent-orchestration`、`/agent_run`、`agent_guard.py` 已停止使用。舊 `agent-workflow` plugin 於 2026-11-18 移除，舊角色及狀態機只供歷史追溯。
 
