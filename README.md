@@ -26,12 +26,12 @@ Claude Code 直接安裝時用 `/delivery-review` 或 `/sql-migration-review`。
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.13
+git switch --detach v0.2.14
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.13` 是指定版本的示例，包含全部九個技能，新增 `delivery-review`、`sql-migration-review` 與 `session-handoff`。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.14` 是指定版本的示例，包含全部九個技能。此版修正 `review-gate-hooks` 在未辨識到改檔時略過推送審查的問題。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
