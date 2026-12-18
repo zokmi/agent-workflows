@@ -21,6 +21,7 @@
 - 原指南要求首次提交前並行做審查，全域 Claude 指令另要求交付前覆核。共用規範保留兩個時點。Hook 觸發範圍見 [核對紀錄](claude-hooks.md)。
 - Claude 官方 `code-review` 有安裝紀錄但在全域設定明示停用。Codex 有 `code-review:code-review`，ISO 技能原位於 Claude 使用者技能目錄，v0.2.9 起併入本插件的 `skills/iso27001-secure-code-review/`，兩個 agent 共用。`security-guidance` 提供背景審查，能否獨立叫用 `security-review` 依執行環境確認。
 - 第三方套件清單技能原為獨立插件 `third-party-package-report@third-party-package-plugins`（來源 `zokmi/third-party-package-report-skill` v1.2.0），v0.2.11 起以原名 `generating-third-party-package-report` 併入本插件，內容未改。安裝本版後移除舊插件，避免同名技能並存；舊 repo 的 manifest 分發測試不再適用，改由本 repo 的測試核對技能附檔。
+- v0.2.12 的第三方套件收集腳本新增 `skipped`、`warnings` 與 NuGet 套件欄位 `resolvedVersions`、`metaUnresolved`。退出碼 1 仍輸出 JSON，請先處理略過的檔案再重跑。退出碼 3 表示未預期錯誤，沒有 JSON，請檢查 stderr。
 - ISO 技能 v0.2.10 起報告的 OWASP 編號改用 2025 版（例如 Injection 由 A03 改為 A05），比對新舊報告時需留意編號意義不同。同版另外擴充檢核項（第 4 項加 SSRF，第 5 項加安全事件未記錄與例外 fail-open）並調整風險分級，舊版通過的程式碼重審時可能出現新缺失，原因是檢核範圍變大，不一定是程式碼改變。
 - Claude 使用原生 worktree，其他 agent 依其工作區與專案規範。BDD 舊指南提及的未提交本機腳本與舊服務地址已移除，改用實際安裝的 BDD 技能與本輪環境。
 - `agent-orchestration`、`/agent_run`、`agent_guard.py` 已停止使用。舊 `agent-workflow` plugin 於 2026-11-18 移除，舊角色及狀態機只供歷史追溯。
