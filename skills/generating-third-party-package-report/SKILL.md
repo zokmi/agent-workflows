@@ -23,6 +23,10 @@ description: Use when asked to list, inventory, or audit third-party packages, d
    python -I "<skill根目錄>/scripts/collect_packages.py" <入口...> > "<工作目錄>/packages.json"
    ```
    輸出每個套件的 `versions`、`projects`、`category`、`meta.license`、`usage`（`status`、`files`、`byProject`、`samples`、`via`、`hint`）。`--include-first-party` 會連 `Microsoft.*`／`System.*` 一起列。
+   - 退出碼為 1 時，stderr 與輸出的 `skipped` 會列出不存在、無法讀取、格式錯誤或不支援而略過的檔案。修正入口或檔案後重跑，不得用缺檔的結果產報告。`warnings` 不改變退出碼，列出只影響部分資料的狀況（node_modules 內單一 package.json 或快取 .nuspec 損毀、`$(...)` 或條件式 ProjectReference 未展開），逐項人工查證。退出碼 3 是腳本未預期錯誤，沒有 JSON，回報 stderr 堆疊。
+   - `resolvedVersions`：`{原寫法: 快取中的版本}`，例如 `8.*`、`[1.0,2.0)` 或 `1.0`（正規化為 1.0.0）。快取可能混有其他專案的版本，報告版本欄以 `obj/project.assets.json` 的實際版本為準，沒有該檔時填此值並備註原寫法。
+   - `metaUnresolved`：授權與命名空間都沒讀到。版本為空或 MSBuild 屬性（`$(...)`）時查 props 的實際值；否則是 NuGet 快取沒有該版本，先 `dotnet restore` 再重跑。
+   - `alsoInDevDependencies`／`devSpec`：npm 套件同時列在 `dependencies` 與 `devDependencies`，以執行期分類，`devSpec` 為 devDependencies 的寫法；兩者不同時列入版本衝突回報。
 3. **補齊授權**：`license` 為 `file:<路徑>` 時讀該檔判斷；空值或 `SEE LICENSE IN ...` 時讀套件內授權檔或查 nuget.org／npmjs.com。
 4. **判定使用狀態**，依 `usage` 與下表：
 
@@ -34,7 +38,7 @@ description: Use when asked to list, inventory, or audit third-party packages, d
    | `not-found` | **不可直接標可移除**，先做下面的人工排查 |
 
    `not-found` 人工排查：
-   - **.NET**：看 `hint`。DI 擴充方法類（Swashbuckle、各種 `AddXxx`）查 `Startup`／`Program`；原生庫（`*.Native.*`）跟隨包裝套件；另查反射載入、`appsettings`、`web.config`、Razor。
+   - **.NET**：有 `metaUnresolved` 時不可判為可移除，restore 後仍未解析就列待確認。其餘看 `hint`。DI 擴充方法類（Swashbuckle、各種 `AddXxx`）查 `Startup`／`Program`；原生庫（`*.Native.*`）跟隨包裝套件；另查反射載入、`appsettings`、`web.config`、Razor。
    - **Angular**：查 `NgModule` 字串設定、`angular.json` 的 `allowedCommonJsDependencies` 以外的用法、`index.html` 的 `<script>`／CDN、`.husky`、`proxy.conf`；後端專用套件（`koa-jwt`、`jsonwebtoken`）出現在前端通常就是可移除。
    - 都沒有 → 未使用，可移除；仍無法排除 → 待確認。
 5. **風險改寫判斷**：有風險授權且用量小、或 repo 內已有同功能套件 → 列為「可改寫」，寫替代方案與用到的檔案數（放對話回報，不進報告）。
