@@ -41,6 +41,9 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
   const root = await fixture(t);
   assert.ok(releasedSkills.includes(skill));
   assert.ok(releasedSkills.includes(proposal));
+  assert.ok(releasedSkills.includes('delivery-review'));
+  assert.ok(releasedSkills.includes('sql-migration-review'));
+  assert.ok(releasedSkills.includes('session-handoff'));
   const destinations = ['.agents', '.claude'].flatMap(agent =>
     releasedSkills.map(name => join(root, agent, 'skills', name)));
   const preview = await install(root, '--preview');

@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertSafeDestination, installAgent } from '../lib/install.mjs';
+import { compare } from '../lib/compare.mjs';
 import { detect } from '../lib/inventory.mjs';
 import { agentName, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
 import { audit, discoverFiles, pluginSkillDocs } from '../lib/workflow-audit.mjs';
@@ -17,6 +18,7 @@ const usage = `用法：
   agent-roster install <候選檔> <目的地> [--overwrite]
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
+  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>]
   agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
   agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
@@ -102,6 +104,11 @@ function run(argv) {
   }
   if (command === 'inspect' && args.length > 0) {
     console.log(JSON.stringify(args.map(describe), null, 2));
+    return 0;
+  }
+  if (command === 'compare') {
+    if (args.some(arg => /^--(agent|file)(=|$)/.test(arg))) throw new Error('compare 同時檢查兩端，請勿指定 --agent 或 --file');
+    console.log(JSON.stringify(compare(scanOptions(args)), null, 2));
     return 0;
   }
   if (command === 'detect') {

@@ -5,12 +5,13 @@
  * - 缺少時回 ask，讓使用者決定是否仍要推送（例如只是推送已審過的 develop／release）
  * - 派出可寫檔的子代理（Agent）或 Workflow 視為改檔（子代理編輯不在主 transcript）；審查技能自己派出的子代理（審查呼叫到下一則真人訊息之間）不算
  * - 限制：Bash 直接改檔（sed、重新導向）看不到；刪除遠端分支、只推 tag、--dry-run 不檢查
- * - hook 本身出錯或讀不到 transcript 一律放行
+ * - 有交付紀錄時，優先核對候選及明確的單一來源。其餘情況沿用對話檢查。
  */
 import {
   currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
 } from './lib/common.mjs';
 import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
+import { verified } from './lib/evidence.mjs';
 
 /**
  * 解析 git push 指令；刪除、只推 tag、dry-run 等不需檢查的形式回傳 null。
@@ -45,16 +46,35 @@ export function missingPushReviews(branch, reviews) {
   return missing;
 }
 
+/**
+ * 只接受明確推送已審 HEAD 的單一指令。複合命令、隱含 refspec 或額外選項須人工確認。
+ * @param {string} command 原始推送指令
+ * @param {{head: string, branch: string}} candidate 已通過指紋核對的候選
+ */
+function pushesReviewedHead(command, candidate) {
+  const match = /^git[ \t]+push[ \t]+(?:-u[ \t]+)?[\w.][\w.-]*[ \t]+([\w./-]+)(?::[\w./-]+)?$/.exec(command.trim());
+  if (!match) return false;
+  const source = match[1];
+  return source === 'HEAD' || source === candidate.head || source === 'refs/heads/' + candidate.branch;
+}
+
 /** hook 主程式：讀 stdin、掃描 transcript 並在缺審查時 ask。 */
 function main() {
   const input = readHookInput();
   if (!input) return;
-  const pushes = pushesToCheck((input.tool_input && input.tool_input.command) || '');
+  const command = (input.tool_input && input.tool_input.command) || '';
+  const pushes = pushesToCheck(command);
   if (!pushes.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path);
-  if (!reviews?.sawEdit) return;
   for (const push of pushes) {
-    const branch = currentBranch(resolveGitDir(push.dir, input.cwd || process.cwd())) || '';
+    const cwd = resolveGitDir(push.dir, input.cwd || process.cwd());
+    const evidence = verified(cwd);
+    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
+    if (evidence && !pushesReviewedHead(command, evidence)) {
+      return emitPreToolUse('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
+    }
+    if (evidence || !reviews?.sawEdit) continue;
+    const branch = currentBranch(cwd) || '';
     const missing = missingPushReviews(branch, reviews);
     if (missing.length === 0) continue;
     return emitPreToolUse(

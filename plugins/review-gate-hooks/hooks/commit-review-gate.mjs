@@ -12,6 +12,7 @@ import {
   currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
 } from './lib/common.mjs';
 import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
+import { verified } from './lib/evidence.mjs';
 
 /**
  * 在指令中找出「位於指令開頭位置」的 git commit（排除 commit-tree、commit-graph 與訊息／echo 內提到的文字）。
@@ -50,13 +51,17 @@ export function missingReviews(branch, reviews) {
 /** hook 主程式：讀 stdin、掃描 transcript 並在缺審查時 deny。 */
 function main() {
   const input = readHookInput();
-  if (!input || input.agent_id) return;
+  if (!input) return;
   const command = (input.tool_input && input.tool_input.command) || '';
   const commits = gitCommands(command, 'commit').filter(commit => !commit.skip);
   if (!commits.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path, { since: 'first' });
   for (const commit of commits) {
-    const branch = currentBranch(resolveGitDir(commit.dir, input.cwd || process.cwd())) || '';
+    const cwd = resolveGitDir(commit.dir, input.cwd || process.cwd());
+    const evidence = verified(cwd);
+    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
+    if (evidence || input.agent_id) continue;
+    const branch = currentBranch(cwd) || '';
     const missing = missingReviews(branch, reviews);
     if (missing.length === 0) continue;
     return emitPreToolUse(

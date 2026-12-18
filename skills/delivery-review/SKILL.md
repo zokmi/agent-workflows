@@ -1,0 +1,67 @@
+---
+name: delivery-review
+description: 開發變更第一次 commit 前、推送 feature 或 hotfix、交付或重新核對審查結果時使用。固定 Git 候選，按分支和風險安排唯讀審查、處理發現並核對交付證據。
+---
+
+# 交付審查
+
+Claude Code 和 Codex 從本技能目錄找到 `bin/candidate.mjs`，在目標 Git 工作目錄執行。只做檢查和彙整，不授權提交、推送、資料庫連線或外部寫入。單獨叫用時保持唯讀。
+
+## 1. 確定範圍
+
+讀專案指令、驗收條件與分支策略，從 PR 或整合計畫核對目標 ref 與新鮮度。不得直接把追蹤同名分支當合併目標。確認測試涵蓋變更及失敗分支。先執行同包 [coding-style](../coding-style/SKILL.md) 的 `check`，風格設定有變再跑 `sync --check`。有錯誤先處理，未能執行的必做項目列待審。
+
+用 `git diff <merge-base> HEAD`、`git diff --cached`、`git diff` 與 `git ls-files --others --exclude-standard` 逐層盤點。核對實際要交付的檔案，標明無關改動，勿修改或暫存他人的工作。依變更語意補齊下列參數，可併用。
+
+| 適用情況 | 必做項目 | 參數 |
+| --- | --- | --- |
+| 所有開發變更 | code-review | 預設 |
+| 資安變更、hotfix | security-review | `hotfix` 和 `hotfix/*` 自動加入，其餘加 `--security` |
+| 新功能分支 | security-review 和 [iso27001-secure-code-review](../iso27001-secure-code-review/SKILL.md) | `feature/*`、純數字、數字後接 - 或 _ 自動加入，其餘加 `--feature` |
+| BDD 情境增刪改、改名、整併或影響規則與歸屬的模組文件 | bdd-skills:bdd-scenario-audit | `--bdd` |
+| 部署、migration、repair SQL 或產生這些腳本的變更 | [sql-migration-review](../sql-migration-review/SKILL.md) | `--sql` |
+
+## 2. 固定候選
+
+使用 Node.js 20 以上。以下示範合併目標為 origin/develop 且涉及 SQL 的情況。
+
+```sh
+node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql
+node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一次輸出的fingerprint>
+```
+
+首次保存 JSON 到對話或專案指定的工作樹外證據區。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
+
+## 3. 同輪審查
+
+若交付工作樹原始檔，另用 `git ls-files -v` 查核 assume-unchanged、skip-worktree，核對換行及 filter 正規化影響。對 Git 略過或轉換的交付內容補記原始位元組 SHA-256，複驗時一起比對。
+
+按 reviews 和專案額外要求平行啟動獨立唯讀審查，沒有並行能力時對同一份候選依序執行。提供候選、範圍、需求與證據位置，保留 reviewer 的獨立判斷。優先使用原技能。缺少時使用已授權的等效流程，可派 readonly-auditor 或通用唯讀代理。
+
+- 一般審查逐項核對需求、差異與呼叫者、契約相容性、錯誤處理、回歸風險及測試缺口。
+- 資安審查依 [security.md](../development-workflow/references/security.md) 查權限、輸入、資料流、機密、匿名限流和適用掃描，標明未涵蓋項目。
+- ISO 必須對照控制項與證據。BDD 由未參與撰寫者依插件規則核對需求、標籤、斷言、覆蓋與 lint。SQL 分開記錄靜態與隔離實測結果。
+
+## 4. 核對結果
+
+所有審查回來後統一列出檔案行號、風險、建議、處置與理由。修正後重跑受影響測試和審查。每輪結束和交付前用相同參數加 `--expect` 重查。退出碼 0 表示成功取得或比對候選，1 表示已變更，2 表示無法判定。工具成功本身不能證明審查通過。
+
+候選改變就重新固定，逐項比對差異和適用範圍。只有暫存或提交狀態改變時，也要核對交付樹內容與已審內容相符並記錄新舊對照。無法證明等價的項目重審。不得把整個工作樹的結果直接套給部分提交。
+
+依下表回報，每項審查一列，附候選 JSON 摘要、測試及範圍外項目。缺必做證據、獨立能力或有效候選列「待審」，未解決阻塞列「未通過」，均暫緩首次提交、推送及完成宣告。全數通過才回報可交付。
+
+| 候選指紋 | 審查與範圍 | 審查者／方式 | 結果與證據 | 發現與處置 | 複驗 |
+| --- | --- | --- | --- | --- | --- |
+
+## 5. 跨工具保存已通過的審查
+
+唯讀審查不寫檔。有保存授權、所有必做項目均通過時，先把各項結論、審查者、候選、處置及測試證據保存到工作樹外的受控報告。按原始位元組計算每份報告的 SHA-256。從沒有額外風險的普通分支到 SQL 變更，以下以普通分支加 SQL 為例。
+
+```sh
+node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <候選指紋> --record code-review=<報告SHA256> sql-migration-review=<報告SHA256>
+node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --verify
+```
+
+`--record` 放最後，逐項列出 reviews 的完整名稱與 64 位小寫十六進位雜湊。禁止傳入報告內文或機密。只接受與 `--expect` 相符的候選。成功後原子替換該工作樹 Git 私有目錄內的 `delivery-review.json`，只保存目標 ref、旗標、候選指紋及各項雜湊。寫入失敗保留前次紀錄。核對前先重讀報告驗證結論與雜湊，確認範圍仍完整。工具只比對候選與紀錄格式，無法證明報告真實性或代替授權。
+
+`--verify` 找不到有效紀錄時回傳非零。Codex 在提交與推送前執行此命令。Claude Code 選裝 review-gate-hooks 時，若有紀錄會自動核對，有效才通過該道審查。無紀錄時仍走原對話檢查。暫存、提交、切換分支或合併目標前進都可能使紀錄失效，依第 4 節重新核對或重審，附新舊版本對照後再記錄。僅使用單獨命令操作目前分支，另行確認索引及遠端 refspec 與核准範圍相符。
