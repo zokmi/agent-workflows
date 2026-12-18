@@ -3,9 +3,9 @@
  * worktree-env-hooks 共用工具：Git 查詢、目錄列舉、路徑比較與 hook 輸入解析。
  */
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 /** 往下搜尋時略過的目錄名稱（建置輸出、套件與 IDE 目錄；.claude 底下是 worktree 本身）。 */
 export const SEARCH_SKIP = new Set([
@@ -108,9 +108,15 @@ export function readHookInput() {
 }
 
 /**
- * 判斷模組是否為直接執行的進入點。
+ * 判斷模組是否為直接執行的進入點。經 junction 或符號連結啟動時，
+ * argv 可能保留連結路徑，而模組 URL 已指向實體檔案，因此先解析兩邊的實體路徑。
  * @param {string} metaUrl 呼叫端的 import.meta.url
  */
 export function isEntryPoint(metaUrl) {
-  return Boolean(process.argv[1]) && pathToFileURL(resolve(process.argv[1])).href === metaUrl;
+  if (!process.argv[1]) return false;
+  try {
+    return samePath(realpathSync.native(process.argv[1]), realpathSync.native(fileURLToPath(metaUrl)));
+  } catch {
+    return false;
+  }
 }
