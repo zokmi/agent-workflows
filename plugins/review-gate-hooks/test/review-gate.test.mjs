@@ -257,8 +257,27 @@ test('唯讀代理保留已完成的審查', () => {
   }
 });
 
-test('未改檔的對話允許推送', () => {
-  assert.equal(runHook('push-review-guard.mjs', { transcript_path: transcript([human('推送')]), tool_input: { command: 'git push' } }), '');
+test('push 未辨識到改檔仍核對審查，包含 Bash 改檔及 hotfix', () => {
+  const main = repoOn('rgh main ', 'main');
+  const hotfix = repoOn('rgh hotfix ', 'hotfix/123');
+  const bash = tool('Bash', { command: 'echo test > example' });
+  const code = skill('code-review');
+  const security = skill('security-review');
+  /** 用模擬對話檢查推送決策，不執行推送。 */
+  const push = (cwd, entries) => runHook('push-review-guard.mjs', {
+    cwd, transcript_path: transcript(entries), tool_input: { command: 'git push origin HEAD' },
+  });
+  for (const entries of [[], [human('推送')], [bash]]) {
+    const output = JSON.parse(push(main, entries)).hookSpecificOutput;
+    assert.equal(output.permissionDecision, 'ask');
+    assert.match(output.permissionDecisionReason, /code-review/);
+  }
+  assert.equal(push(main, [code]), '');
+  const output = JSON.parse(push(hotfix, [code])).hookSpecificOutput;
+  assert.equal(output.permissionDecision, 'ask');
+  assert.match(output.permissionDecisionReason, /security-review/);
+  assert.equal(push(hotfix, [code, security]), '');
+  assert.equal(runHook('push-review-guard.mjs', { cwd: main, tool_input: { command: 'git push' } }), '');
 });
 
 test('commit 訊息不得取自範例或下一段指令', () => {
