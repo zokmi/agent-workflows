@@ -1,0 +1,71 @@
+// @ts-check
+/**
+ * Claude Code PreToolUse hook：新功能分支 git commit 前，要求先跑完 code-review、security-review、ISO 27001 檢核。
+ * - 適用分支：feature/*、以數字開頭的分支（例如 7268、6587-grid）；hotfix/develop/main/release 等不檢查（hotfix 由 push-review-guard 把關）
+ * - 判定：本對話第一次改檔之後，三項審查是否都出現過（審查後的修正 commit 不會再被擋；push 前仍由 push-review-guard 檢查最後一次改檔後的 code-review）
+ * - 缺少時回 deny，把原因回給 Claude，讓它在同一則回覆平行跑完缺少的審查、處理發現後再 commit
+ * - 放行：子代理內的 commit（subagent-driven-development 逐任務 commit）、本對話沒改過檔、讀不到 transcript、git 指令前綴環境變數 SKIP_REVIEW_GATE=1
+ * - 限制：審查狀態以「整個對話」計，不分 repo／分支；cd 到別的 repo 再 commit 時以 hook 的 cwd 判斷分支
+ * - hook 本身出錯一律放行
+ */
+import {
+  currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
+} from './lib/common.mjs';
+import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
+
+/**
+ * 在指令中找出「位於指令開頭位置」的 git commit（排除 commit-tree、commit-graph 與訊息／echo 內提到的文字）。
+ * @param {string} command Bash 指令
+ * @returns {{dir: string|null, skip: boolean}|null} dir：git -C 原始參數；skip：該 git 指令前綴有 SKIP_REVIEW_GATE=1；找不到 commit 回傳 null
+ */
+export function parseCommit(command) {
+  const commit = gitCommands(command, 'commit')[0];
+  return commit ? { dir: commit.dir, skip: commit.skip } : null;
+}
+
+/**
+ * 判斷分支是否為新功能分支（feature/* 或以數字開頭後接結尾、- 或 _）。
+ * @param {string} branch 分支名稱
+ * @returns {boolean} 是新功能分支回傳 true
+ */
+export function isFeatureBranch(branch) {
+  return /^feature\//.test(branch) || /^\d+(?:$|[-_])/.test(branch);
+}
+
+/**
+ * 依審查結果決定缺少哪些審查。
+ * @param {string} branch 分支名稱
+ * @param {import('./lib/review-scan.mjs').ReviewScan|null} reviews 審查掃描結果
+ * @returns {string[]} 缺少的審查技能名稱；空陣列表示放行
+ */
+export function missingReviews(branch, reviews) {
+  if (!isFeatureBranch(branch) || !reviews || !reviews.sawEdit) return [];
+  const missing = [];
+  if (!reviews.codeReview) missing.push('code-review');
+  if (!reviews.securityReview) missing.push('security-review');
+  if (!reviews.isoReview) missing.push('iso27001-secure-code-review');
+  return missing;
+}
+
+/** hook 主程式：讀 stdin、掃描 transcript 並在缺審查時 deny。 */
+function main() {
+  const input = readHookInput();
+  if (!input || input.agent_id) return;
+  const command = (input.tool_input && input.tool_input.command) || '';
+  const commits = gitCommands(command, 'commit').filter(commit => !commit.skip);
+  if (!commits.length) return;
+  const reviews = reviewsAfterLastEdit(input.transcript_path, { since: 'first' });
+  for (const commit of commits) {
+    const branch = currentBranch(resolveGitDir(commit.dir, input.cwd || process.cwd())) || '';
+    const missing = missingReviews(branch, reviews);
+    if (missing.length === 0) continue;
+    return emitPreToolUse(
+      'deny',
+      `新功能分支 ${branch} commit 前必須先完成審查（本對話第一次改檔後跑過一次即可），目前缺少：${missing.join('、')}。` +
+        `請在同一則回覆用 Skill 工具平行啟動上述審查（範圍：本分支相對整合分支 merge base 的 diff 加上未 commit 的變更），` +
+        `處理或說明每一項發現後再重新 commit。若使用者明確要求略過，可在指令前加 SKIP_REVIEW_GATE=1。`
+    );
+  }
+}
+
+if (isEntryPoint(import.meta.url)) runSafely('commit-review-gate', main);
