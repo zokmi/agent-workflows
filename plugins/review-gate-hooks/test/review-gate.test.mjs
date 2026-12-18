@@ -180,9 +180,11 @@ test('parseCommit：只認指令位置的 git commit，取出 -C 與 SKIP 前綴
 });
 
 test('resolveGitDir：去引號、相對路徑以 cwd 為基準', () => {
-  assert.equal(resolveGitDir(null, 'C:/w'), 'C:/w');
-  assert.equal(resolveGitDir('"C:/a b"', 'C:/w'), resolve('C:/a b'));
-  assert.equal(resolveGitDir('../o', 'C:/w/x'), resolve('C:/w/o'));
+  const cwd = resolve(tmpdir(), 'w');
+  const absolute = resolve(tmpdir(), 'a b');
+  assert.equal(resolveGitDir(null, cwd), cwd);
+  assert.equal(resolveGitDir(`"${absolute}"`, cwd), absolute);
+  assert.equal(resolveGitDir('../o', join(cwd, 'x')), join(cwd, 'o'));
 });
 
 test('commit-review-gate main：功能分支缺審查時 deny；子代理、SKIP、非 commit 放行', () => {
