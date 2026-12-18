@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compare } from '../lib/compare.mjs';
@@ -96,7 +96,8 @@ test('依實際清單分辨多來源、快取與覆寫，重複項目不透露�
 });
 
 test('家目錄經由別名存取時，實際文件路徑仍可與記憶比對', t => {
-  const root = mkdtempSync(join(tmpdir(), 'alias-'));
+  // 先展開 runner 的暫存短路徑，讓 junction 只引入受測的家目錄別名。
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'alias-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'alias');
   const real = join(root, 'real');
