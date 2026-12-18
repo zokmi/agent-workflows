@@ -95,6 +95,21 @@ test('依實際清單分辨多來源、快取與覆寫，重複項目不透露�
   assert.equal(absent.stateMismatch, null);
 });
 
+test('家目錄經由別名存取時，實際文件路徑仍可與記憶比對', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alias-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'alias');
+  const real = join(root, 'real');
+  mkdirSync(join(real, '.codex'), { recursive: true });
+  symlinkSync(real, home, process.platform === 'win32' ? 'junction' : 'dir');
+  const line = '測試相同的工作流程規範，經由家目錄別名仍只計算一次。';
+  writeFileSync(join(real, '.codex/AGENTS.md'), line);
+  writeFileSync(join(real, 'memory.md'), line);
+  const report = compare({ home, memory: [join(home, 'memory.md')] });
+  assert.equal(report.overlap.memoryRuleLines, 1);
+  assert.throws(() => compare({ home, memory: [join(root, 'outside.md')] }), /記憶須為/);
+});
+
 test('快取內連結不能跨到同一使用者的私人技能', t => {
   const home = mkdtempSync(join(tmpdir(), 'cache-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));

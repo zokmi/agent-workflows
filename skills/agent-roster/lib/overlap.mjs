@@ -105,7 +105,9 @@ export function duplicateHooks(configs, plugins = []) {
 
 /** 限定明示的本機 Markdown，僅輸出跨文件重複的長行數。 */
 export function ruleOverlap(home, project, memory, files) {
-  const roots = project ? [home, project] : [home];
+  // discoverFiles 回傳實際路徑，指定記憶可能仍經過家目錄或專案別名。
+  const logical = project ? [home, project] : [home];
+  const roots = [...new Set([...logical, ...logical.map(realRoot)])];
   const rules = new Map();
   const visited = new Set();
   let memoryFiles = 0;
