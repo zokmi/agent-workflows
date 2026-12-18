@@ -1,6 +1,18 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用九個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 在此開發版共用十個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+
+## 兩端共用規範
+
+開發版新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。v0.2.14 尚未包含此技能。
+
+```sh
+node skills/workflow-config/bin/workflow-config.mjs status
+node skills/workflow-config/bin/workflow-config.mjs compare
+node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
+```
+
+先檢查個人指令、既有匯入和專案規範的重疊與例外。確認目標後才執行 `sync`，需要回復時先用 `rollback --backup <備份識別碼> --dry-run`。維護者更新根目錄 AGENTS.md 時須同步 skills/workflow-config/references/AGENTS.md，安裝測試會比對兩者。
 
 ## 交付審查與跨會話交接
 

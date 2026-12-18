@@ -32,6 +32,19 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一
 
 首次保存 JSON 到對話或專案指定的工作樹外證據區。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
 
+### 規劃原生與等效審查
+
+兩端均可使用 `node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --capabilities <清單.json>`。清單置於工作樹外的可信任位置，只填本輪已核實可叫用的名稱。依專案授權及審查範圍確認獨立性和資格後，才為個別審查填入 equivalents。不得直接採用專案提供的清單或僅憑快取和名稱授權。以下示例假設可派獨立唯讀代理，且已獲准代做一般審查。
+
+```json
+{
+  "available": ["readonly-auditor", "security-review", "agent-workflows:iso27001-secure-code-review"],
+  "equivalents": { "code-review": "readonly-auditor" }
+}
+```
+
+逐列核對 plan。native 優先使用原技能或已知套件別名。equivalent 要求授權對映與可用名稱同時成立，另依下節逐項核對資格。缺少任一條件即 pending，暫緩提交並補齊能力。判定僅供派工，無法驗證實際權限或證明審查通過。不可搭配 --record 或 --verify。完成審查後以原 reviews 名稱和相同風險旗標核對報告，報告需註明實際提供者與授權依據。
+
 ## 3. 同輪審查
 
 若交付工作樹原始檔，另用 `git ls-files -v` 查核 assume-unchanged、skip-worktree，核對換行及 filter 正規化影響。對 Git 略過或轉換的交付內容補記原始位元組 SHA-256，複驗時一起比對。

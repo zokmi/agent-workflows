@@ -28,6 +28,30 @@ function fixture(t) {
   return { git, write, review, hook };
 }
 
+test('審查替代須有明示授權與能力，缺項不能降低證據要求', t => {
+  const { review, write } = fixture(t);
+  const input = { available: ['readonly-auditor', 'security-review', 'agent-workflows:sql-migration-review'],
+    equivalents: { 'code-review': 'readonly-auditor', 'security-review': 'readonly-auditor',
+      'iso27001-secure-code-review': 'independent-reviewer' } };
+  write('caps.json', JSON.stringify(input));
+  const flags = ['--feature', '--bdd', '--sql'];
+  const original = review(...flags);
+  const args = [...flags, '--capabilities', 'caps.json'];
+  const result = review(...args);
+  assert.equal(result.fingerprint, original.fingerprint);
+  assert.deepEqual(result.reviews, original.reviews);
+  assert.deepEqual(result.plan.map(row => row.route), ['equivalent', 'native', 'pending', 'pending', 'native']);
+  assert.equal(result.plan[0].provider, 'readonly-auditor');
+  assert.throws(() => review(...args, '--expect', original.fingerprint, '--record',
+    ...original.reviews.map(name => name + '=' + 'a'.repeat(64))), { status: 2 });
+  write('caps.json', JSON.stringify({ available: ['readonly-auditor'] }));
+  assert.equal(review('--capabilities', 'caps.json').plan[0].route, 'pending');
+  write('caps.json', JSON.stringify({ available: ['code-review:code-review'] }));
+  assert.equal(review('--capabilities', 'caps.json').plan[0].route, 'native');
+  write('caps.json', JSON.stringify({ available: 'code-review' }));
+  assert.throws(() => review('--capabilities', 'caps.json'), { status: 2 });
+});
+
 test('兩個獨立封裝的審查核心必須一致', () => {
   assert.deepEqual(readFileSync(new URL('../skills/delivery-review/bin/evidence.mjs', import.meta.url)),
     readFileSync(new URL('../plugins/review-gate-hooks/hooks/lib/evidence.mjs', import.meta.url)));

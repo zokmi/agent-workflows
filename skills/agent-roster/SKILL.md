@@ -94,8 +94,18 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 ## 兩端一致性比對
 
-使用者要求 Claude Code 與 Codex 一致性健檢時，執行唯讀的 `agent-roster compare [--home <家目錄>] [--project <專案根目錄>] [--available <Codex 清單>]`。只做比對時到此為止。清單格式同 audit，只提供 Codex 實際列出的技能與內建能力。依下列順序核對 JSON。
+使用者要求 Claude Code 與 Codex 一致性健檢時，執行唯讀的 `agent-roster compare [--home <家目錄>] [--project <專案根目錄>] [--available <Codex 清單>] [--codex-plugins <JSON 或 ->] [--memory <Markdown>…]`。只做比對時到此為止。清單格式同 audit，只提供 Codex 實際列出的技能與內建能力。依下列順序核對 JSON。
 
 1. `plugins` 以完整名稱和 marketplace 合併。stateMismatch 標出啟用狀態差異，unknown 表示無明確設定。Claude 採使用者、專案和本機設定及安裝紀錄。Codex 只辨識使用者 config.toml 常見的 `[plugins."名稱@來源"]` 與 enabled 布林值，遇多行字串停止解析。未涵蓋其他 TOML 語法、政策或執行時覆寫。candidates 只列明確啟用且 manifest 名稱吻合的快取版本。versionMismatch 為 true 代表 Claude 版本不在候選中，null 代表證據不足。即使只有一份快取也要向執行環境確認實際載入版本。
 2. `hookDifferences` 列出設定檔中單側宣告的 Hook 事件。事件同名不代表命令相同或確實執行。另核對 Claude 插件 hasHooks 與啟用狀態。
 3. 對照兩端 duplicates、documents 和 findings。duplicates 依 detect 的範圍列重複定義，Codex 不擅自將快取技能當成已載入。findings 依 audit 規則列工作流找不到或停用的引用，需回各端 audit 查來源和行號，人工核對重複、衝突與歷史引用。報告不輸出 Hook 命令、設定原文或工作流內文。退出碼 0 只代表比對成功，不代表兩端一致。
+
+當一般或資安審查引用缺失或停用，且存在 readonly-auditor 時，`reviewAlternatives` 會列出待核准的人選。Claude 採用已啟用代理，Codex 只接受 --available 的明示清單。保留原 findings，另依 [交付審查](../delivery-review/SKILL.md) 核實可用能力、授權與證據。
+
+### 補充安裝與記憶證據
+
+在任一端可執行 `codex plugin list --json | node "<本技能目錄>/bin/agent-roster.mjs" compare --codex-plugins -`。也可指定已取得的 UTF-8 JSON 檔，勿上傳原檔。無清單時 `pluginSource=config`，提供時為 `installed`，只採用 installed 中的名稱、來源名、版本及啟用狀態。此時 `runtime` 為 CLI 安裝快照，stateMismatch 優先用快照，已提供快照但缺列時 runtimeState 為 unlisted、stateMismatch 為 null，versionMismatch 改比兩端已啟用安裝版本，cacheMismatch 標示本機找不到對應版本。仍須用 --available 確認會話能力。
+
+- `duplicatePlugins` 列同端啟用的同名多來源，`disabledSkills` 列 Claude 合併後的 off 覆寫，detect 和 audit 也套用完全同名覆寫。`identicalSkills` 以 SKILL.md 去 BOM 和統一換行後的 SHA-256 比對，含 Codex 個人 .codex/skills 與安裝快照吻合的預設 skills 快取。腳本或資源可能不同，不能據此刪除。
+- `duplicateHooks` 核對同事件、matcher、類型及相同命令，含 Claude 已啟用插件預設 hooks/hooks.json 和內嵌宣告。不執行命令，未展開變數或自訂路徑。
+- `overlap` 對兩端指令及技能文件去重後，計算跨文件重複長行。僅依授權重複指定 `--memory` 加入家目錄或專案內的本機 Markdown，不主動掃描記憶庫。去除首尾及合併空白，略過標題、註解開頭、程式碼圍欄與不足 20 字元的行。duplicateRuleLines、memoryRuleLines、duplicateMemoryLines 分別是文件間、記憶與文件間、記憶間的相同行數。語意重疊或相反規則仍須人工核對。
