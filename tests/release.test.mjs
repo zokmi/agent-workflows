@@ -8,7 +8,7 @@ import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { createArtifacts } from '../scripts/release.mjs';
 
-test('封裝已標記的 Git 版本，核對五份 manifest 與兩份下載檔', async t => {
+test('封裝已標記的 Git 版本，核對六份 manifest 與兩份下載檔', async t => {
   const tempRoot = await realpath(tmpdir());
   const root = await mkdtemp(join(tempRoot, 'agent-workflows-release-'));
   t.after(() => {
@@ -35,6 +35,7 @@ test('封裝已標記的 Git 版本，核對五份 manifest 與兩份下載檔',
     '.codex-plugin/plugin.json',
     '.claude-plugin/plugin.json',
     'plugins/worktree-env-hooks/.claude-plugin/plugin.json',
+    'plugins/review-gate-hooks/.claude-plugin/plugin.json',
   ];
   const hooksRoot = 'plugins/coding-style-hooks';
   const hooksManifest = hooksRoot + '/.claude-plugin/plugin.json';
@@ -51,6 +52,12 @@ test('封裝已標記的 Git 版本，核對五份 manifest 與兩份下載檔',
     'plugins/worktree-env-hooks/hooks/lib/common.mjs',
     'plugins/worktree-env-hooks/hooks/lib/command.mjs',
     'plugins/worktree-env-hooks/hooks/lib/pending.mjs',
+    'plugins/review-gate-hooks/hooks/hooks.json',
+    'plugins/review-gate-hooks/hooks/commit-number-guard.mjs',
+    'plugins/review-gate-hooks/hooks/commit-review-gate.mjs',
+    'plugins/review-gate-hooks/hooks/push-review-guard.mjs',
+    'plugins/review-gate-hooks/hooks/lib/common.mjs',
+    'plugins/review-gate-hooks/hooks/lib/review-scan.mjs',
   ];
   for (const filename of [...manifests, ...pluginFiles]) {
     await mkdir(dirname(join(repo, filename)), { recursive: true });

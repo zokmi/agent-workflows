@@ -23,6 +23,7 @@ export async function createArtifacts(repo, tag, output) {
     '.claude-plugin/plugin.json',
     'plugins/coding-style-hooks/.claude-plugin/plugin.json',
     'plugins/worktree-env-hooks/.claude-plugin/plugin.json',
+    'plugins/review-gate-hooks/.claude-plugin/plugin.json',
   ];
   for (const file of manifests) {
     const { version } = JSON.parse(git('show', `${revision}:${file}`));

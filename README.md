@@ -87,14 +87,16 @@ node scripts/sync.mjs --branch main
 
 ## 插件安裝
 
-同一個 repo 的兩套 marketplace 提供 `agent-workflows` 技能插件。Claude Code 的同一個 marketplace 另提供兩個選裝的 hook 插件：`coding-style-hooks` 啟用改檔後的排版／檢查及提交前的索引檢查；`worktree-env-hooks` 讓 worktree 共用主 checkout 的 `node_modules`、修剪 Angular 測試快取，並在移除 worktree 前保護連結與工作檔。各插件可各自安裝。每個 agent 選擇直接安裝、連結或技能插件其中一種方式。
+同一個 repo 的兩套 marketplace 提供 `agent-workflows` 技能插件。Claude Code 的同一個 marketplace 另提供三個選裝的 hook 插件：`coding-style-hooks` 啟用改檔後的排版／檢查及提交前的索引檢查；`worktree-env-hooks` 讓 worktree 共用主 checkout 的 `node_modules`、修剪 Angular 測試快取，並在移除 worktree 前保護連結與工作檔；`review-gate-hooks` 在 `git commit` 前核對單號與新功能分支的必做審查，在 `git push` 前確認最後一次改檔後已跑 `code-review`。各插件可各自安裝。每個 agent 選擇直接安裝、連結或技能插件其中一種方式。
 
 - **Codex** 在此 repo 根目錄執行 `codex plugin marketplace add .`，在 Codex 的 `/plugins` 或桌面插件目錄選 Zokmi Workflows 並安裝 Agent Workflows。若從 Git 掛載 marketplace，可用 `codex plugin marketplace add zokmi/agent-workflows --ref <ref>`，將 `<ref>` 換成已發布且包含 coding-style 的標籤或完整 commit SHA。用 `codex plugin marketplace upgrade zokmi-workflows` 更新設定的來源，新會話再確認技能。 [OpenAI 插件封裝與 marketplace](https://developers.openai.com/plugins/build/plugins)
 - **Claude Code** 在此 repo 根目錄執行 `claude plugin marketplace add .`、`claude plugin install agent-workflows@zokmi-workflows`。Git 遠端可用 `claude plugin marketplace add zokmi/agent-workflows`，固定版本可先 checkout 標籤再選本機目錄。更新本機 checkout 後，用 `claude plugin marketplace update zokmi-workflows`、`claude plugin update agent-workflows@zokmi-workflows` 並開新會話。 [Claude Code marketplace](https://code.claude.com/docs/en/plugins/create-marketplace)
 
 使用包含 coding-style 的版本時，先安裝技能並在新會話確認 `coding-style status` 與 `check`。若要啟用 Claude hooks，先依 [本機切換步驟](docs/migration.md#claude-hooks-正式環境切換) 核對舊 hook，再到每個確認可信任、要啟用 hooks 的工作區執行 `claude plugin install coding-style-hooks@zokmi-workflows --scope local`，並從該工作區開新會話。更新同一個 marketplace 後，在已啟用的工作區執行 `claude plugin update coding-style-hooks@zokmi-workflows --scope local`。Hook 插件的 Node exec form 需要 Claude Code 2.1.139 或更新版本。專案指令由各專案的 AGENTS.md／CLAUDE.md 載入。安裝器自動發現 `skills/*/SKILL.md`。 [Hook 觸發與放行條件](docs/claude-hooks.md)
 
-`worktree-env-hooks` 只做本機環境維護，不讀專案設定，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#worktree-env-hooks-正式環境切換) 核對並移除全域的同名舊 hook，再執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user` 並開新會話。更新時執行 `claude plugin update worktree-env-hooks@zokmi-workflows --scope user`。
+`worktree-env-hooks` 只做本機環境維護，不讀專案設定，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#worktree-env-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update worktree-env-hooks@zokmi-workflows --scope user`。
+
+`review-gate-hooks` 把 [首次提交與交付審查](AGENTS.md#首次提交與交付審查) 落實成 Claude Code 的 PreToolUse 閘門，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#review-gate-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update review-gate-hooks@zokmi-workflows --scope user`。 [觸發與放行條件](docs/claude-hooks.md#review-gate-hooks-行為)
 
 ## 驗證與發布
 
@@ -103,6 +105,7 @@ node --test
 claude plugin validate .
 claude plugin validate ./plugins/coding-style-hooks
 claude plugin validate ./plugins/worktree-env-hooks
+claude plugin validate ./plugins/review-gate-hooks
 ```
 
 [GitHub Actions](.github/workflows/release.yml) 在 Windows、macOS 和 Linux 跑安裝、同步及發布封裝測試。發布前同步更新插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。三平台測試通過後才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。

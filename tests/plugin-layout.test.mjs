@@ -12,6 +12,7 @@ test('Claude marketplace 的註冊項目指向同版插件 manifest', async () =
     { name: 'agent-workflows', source: './' },
     { name: 'coding-style-hooks', source: './plugins/coding-style-hooks' },
     { name: 'worktree-env-hooks', source: './plugins/worktree-env-hooks' },
+    { name: 'review-gate-hooks', source: './plugins/review-gate-hooks' },
   ]);
   const release = JSON.parse(await readFile(new URL('plugin.json', root), 'utf8'));
   for (const { name, source } of marketplace.plugins) {

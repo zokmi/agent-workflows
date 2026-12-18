@@ -50,6 +50,7 @@ jobs:
           plugins/worktree-env-hooks/test/link-node-modules.test.mjs
           plugins/worktree-env-hooks/test/prune-angular-cache.test.mjs
           plugins/worktree-env-hooks/test/worktree-remove-guard.test.mjs
+          plugins/review-gate-hooks/test/review-gate.test.mjs
           skills/agent-roster/test/install.test.mjs
           skills/agent-roster/test/marker.test.mjs
           skills/agent-roster/test/paths.test.mjs
@@ -75,6 +76,9 @@ jobs:
       - name: Validate the worktree-env-hooks plugin
         if: ${{ !cancelled() && steps.install-claude.outcome == 'success' }}
         run: claude plugin validate --json plugins/worktree-env-hooks
+      - name: Validate the review-gate-hooks plugin
+        if: ${{ !cancelled() && steps.install-claude.outcome == 'success' }}
+        run: claude plugin validate --json plugins/review-gate-hooks
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [verify, verify-core, verify-claude]
