@@ -5,6 +5,19 @@ import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
 
+test('兩端共用的審查技能入口與相對文件可從插件內解析', async () => {
+  for (const name of ['delivery-review', 'sql-migration-review', 'session-handoff', 'development-workflow']) {
+    const entry = new URL(`skills/${name}/SKILL.md`, root);
+    const text = (await readFile(entry, 'utf8')).replaceAll('\r\n', '\n');
+    assert.ok(text.startsWith(`---\nname: ${name}\ndescription: `));
+    for (const [, link] of text.matchAll(/\]\(([^)]+\.md)\)/g)) {
+      const target = new URL(link, entry);
+      assert.ok(target.href.startsWith(new URL('skills/', root).href));
+      assert.ok((await stat(target)).isFile());
+    }
+  }
+});
+
 test('Claude marketplace 的註冊項目指向同版插件 manifest', async () => {
   /** @type {{ plugins: { name: string, source: string }[] }} */
   const marketplace = JSON.parse(await readFile(new URL('.claude-plugin/marketplace.json', root), 'utf8'));
@@ -12,6 +25,7 @@ test('Claude marketplace 的註冊項目指向同版插件 manifest', async () =
     { name: 'agent-workflows', source: './' },
     { name: 'coding-style-hooks', source: './plugins/coding-style-hooks' },
     { name: 'worktree-env-hooks', source: './plugins/worktree-env-hooks' },
+    { name: 'review-gate-hooks', source: './plugins/review-gate-hooks' },
   ]);
   const release = JSON.parse(await readFile(new URL('plugin.json', root), 'utf8'));
   for (const { name, source } of marketplace.plugins) {
@@ -35,4 +49,19 @@ test('Codex marketplace 從根目錄註冊 agent-workflows 的 skills', async ()
   assert.equal(manifest.version, release.version);
   assert.equal(manifest.skills, './skills/');
   assert.ok((await stat(new URL(manifest.skills, pluginRoot))).isDirectory());
+});
+
+test('開發流程可追溯到 Git 整合、推送、環境核對與交接步驟', async () => {
+  const workflow = new URL('skills/development-workflow/', root);
+  const entry = await readFile(new URL('SKILL.md', workflow), 'utf8');
+  for (const [file, checks] of [
+    ['git-integration.md', ['merge-base', 'revert', 'hotfix']],
+    ['git-push.md', ['refspec', '帳號', '授權']],
+    ['environment-preflight.md', ['PID', '資料庫', '回顯', '401']],
+  ]) {
+    assert.ok(entry.includes('references/' + file));
+    const text = await readFile(new URL('references/' + file, workflow), 'utf8');
+    for (const check of checks) assert.ok(text.includes(check), check);
+  }
+  assert.ok(entry.includes('../session-handoff/SKILL.md'));
 });

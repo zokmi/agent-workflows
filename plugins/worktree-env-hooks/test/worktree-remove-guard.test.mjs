@@ -305,3 +305,35 @@ test('無效輸入或其他指令一律放行', () => {
   assert.equal(runGuard({ tool_name: 'Bash', cwd: process.cwd(), tool_input: { command: 'ls' } }).status, 0);
   assert.equal(runGuard({ tool_name: 'Read', tool_input: {} }).status, 0);
 });
+
+test('經 junction 或目錄符號連結載入插件時，三支 hook 都會執行', async (t) => {
+  const { root, cleanup } = tempRoot();
+  t.after(cleanup);
+  const { wt } = createRepoWithWorktree(root);
+  const plugin = join(root, 'plugin link');
+  symlinkSync(fileURLToPath(new URL('../', import.meta.url)), plugin, 'junction');
+  const hooks = join(plugin, 'hooks');
+
+  await t.test('建立 worktree 的套件連結', () => {
+    const r = spawnSync(process.execPath, [join(hooks, 'link-node-modules.mjs'), '--hook'], {
+      input: JSON.stringify({ cwd: wt }), encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(lstatSync(join(wt, 'web', 'node_modules'), { throwIfNoEntry: false })?.isSymbolicLink());
+  });
+
+  await t.test('試跑快取修剪並輸出摘要', () => {
+    const r = spawnSync(process.execPath, [join(hooks, 'prune-angular-cache.mjs'), '--dry-run', wt], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /angular-webpack 快取修剪/);
+  });
+
+  await t.test('擋下含未保存工作檔的移除請求', () => {
+    write(join(wt, '.bdd', 'report.md'), 'evidence');
+    const r = spawnSync(process.execPath, [join(hooks, 'worktree-remove-guard.mjs')], {
+      input: JSON.stringify({ tool_name: 'ExitWorktree', cwd: wt, tool_input: { action: 'remove' } }), encoding: 'utf8',
+    });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /\.bdd\/report\.md/);
+  });
+});

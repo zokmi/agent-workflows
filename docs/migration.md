@@ -40,3 +40,10 @@
 2. 取得同意後，先將 `~/.claude/settings.json` 備份為 `~/.claude/settings.json.bak-worktree-env`，再執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user`，然後移除上述舊設定，保留腳本以便回復。插件 hook 與舊設定不可同時啟用，否則連結與修剪會各執行兩次。
 3. 開新會話確認：`/hooks` 列出插件的 SessionStart、PostToolUse、PreToolUse 項目；在任一含 worktree 的專案執行 `node <插件路徑>/hooks/link-node-modules.mjs --dry-run`，結果與舊腳本一致。
 4. 回復時解除安裝插件，從備份還原 `settings.json`。
+
+## review-gate-hooks 正式環境切換
+
+1. 核對 `~/.claude/settings.json` 中 PreToolUse `Bash` 的舊設定，交使用者確認：`commit-number-guard.js`、`commit-review-gate.js`（`if: Bash(*git*commit*)`）與 `push-review-guard.js`（`if: Bash(*git*push*)`）。
+2. 取得同意後，先將 `~/.claude/settings.json` 備份為 `~/.claude/settings.json.bak-review-gate`，再執行 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`，然後移除上述三項舊設定，保留腳本以便回復。插件 hook 與舊設定不可同時啟用，否則同一次 commit／push 會被問兩次。
+3. 開新會話確認 `/hooks` 列出插件的三項 PreToolUse。在新功能分支改檔後不審查直接 commit，確認被擋下並列出缺少的審查。
+4. 全域指令（例如 `~/.claude/CLAUDE.md`）提到舊腳本路徑時，改指向插件。回復時解除安裝插件，從備份還原 `settings.json`。

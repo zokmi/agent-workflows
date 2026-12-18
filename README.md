@@ -1,6 +1,22 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用六個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用九個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+
+## 交付審查與跨會話交接
+
+| 技能 | Codex | Claude Code 插件 |
+| --- | --- | --- |
+| [交付審查](skills/delivery-review/SKILL.md) | `$delivery-review` | `/agent-workflows:delivery-review` |
+| [SQL 升級審查](skills/sql-migration-review/SKILL.md) | `$sql-migration-review` | `/agent-workflows:sql-migration-review` |
+| [跨會話交接](skills/session-handoff/SKILL.md) | `$session-handoff` | `/agent-workflows:session-handoff` |
+
+使用同一個 worktree 時，可以請 Claude Code 保存進度，再用 Codex 接手。直接安裝的 Claude Code 使用 `/session-handoff`。工具用 `save` 保存去識別化摘要，`resume` 比對分支、HEAD 和變更內容，`close` 封存。移除 worktree 前另存需保留的紀錄。
+
+開發流程包含 [分支來源與 hotfix 回併檢查](skills/development-workflow/references/git-integration.md)、[推送帳號與目的地檢查](skills/development-workflow/references/git-push.md) 及 [服務、資料庫與機密檢查](skills/development-workflow/references/environment-preflight.md)。這些步驟由 agent 依任務執行。
+
+審查通過後可依 [交付審查](skills/delivery-review/SKILL.md) 用 `--record` 記下各報告雜湊，兩端以 `--verify` 重查。Claude Code 的選裝 [review-gate-hooks](docs/claude-hooks.md) 會核對現有紀錄。Codex 使用同一套 CLI。紀錄和交接皆在工作樹的 Git 私有目錄，不會隨 push 傳送。
+
+Claude Code 直接安裝時用 `/delivery-review` 或 `/sql-migration-review`。更新插件或安裝技能後開新會話。交付審查需要 Git 和 Node.js 20 以上，請提供合併目標與驗收範圍。可先要求「以 origin/develop 為目標審查目前變更，列出候選指紋和待審項目，不提交」。SQL 審查可單獨要求「唯讀審查來源和交付 SQL，列出缺少的升級測試證據」。隔離實測須有相應授權。
 
 ## 安裝指定版本
 
@@ -10,12 +26,12 @@
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.12
+git switch --detach v0.2.13
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.12` 是指定版本的示例，包含 `coding-style`、`agent-roster`、`iso27001-secure-code-review` 與 `generating-third-party-package-report`。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.13` 是指定版本的示例，包含全部九個技能，新增 `delivery-review`、`sql-migration-review` 與 `session-handoff`。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -65,6 +81,8 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 
 ## 健檢工作流與產生子代理
 
+在目標專案執行 `node "<技能目錄>/agent-roster/bin/agent-roster.mjs" compare` 比較 Claude Code 與 Codex 的插件設定、版本、重複技能、工作流缺項及 Hook 事件。可用 `--available <檔案>` 補充目前 Codex 會話列出的技能。快取版本僅作線索，啟用與載入狀態須分開核對。
+
 `agent-roster` 用 `detect` 與 `audit` 盤點已安裝項目，並核對工作流文件引用。Claude Code 模式讀取插件、技能、子代理與指令。Codex 模式在兩個命令都加 `--agent codex`，檢查使用者及專案的 `AGENTS.md` 和 `.agents/skills`。已啟用插件的技能說明只用來判定項目是否已接上工作流，不回報其中的失效引用。健檢列出找不到、已停用、未被引用及重複定義的項目。Agent 確認結果後提出修正。共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)
 
 接著依偵測結果，從 [範本清單](skills/agent-roster/references/catalog.md) 挑出適用的子代理。通用範本寫入 `~/.claude/agents/`，包括獨立唯讀審核者、截圖核對者，以及 SDD 的實作者與審查者。專案層級範本先依 [探測步驟](skills/agent-roster/references/project-probe.md) 取得附路徑佐證的事實，再產生後端風險檢查、前端一致性檢查與 SQL 腳本審查，寫入 `<Git 根>/.claude/agents/`。
@@ -87,14 +105,16 @@ node scripts/sync.mjs --branch main
 
 ## 插件安裝
 
-同一個 repo 的兩套 marketplace 提供 `agent-workflows` 技能插件。Claude Code 的同一個 marketplace 另提供兩個選裝的 hook 插件：`coding-style-hooks` 啟用改檔後的排版／檢查及提交前的索引檢查；`worktree-env-hooks` 讓 worktree 共用主 checkout 的 `node_modules`、修剪 Angular 測試快取，並在移除 worktree 前保護連結與工作檔。各插件可各自安裝。每個 agent 選擇直接安裝、連結或技能插件其中一種方式。
+同一個 repo 的兩套 marketplace 提供 `agent-workflows` 技能插件。Claude Code 的同一個 marketplace 另提供三個選裝的 hook 插件：`coding-style-hooks` 啟用改檔後的排版／檢查及提交前的索引檢查；`worktree-env-hooks` 讓 worktree 共用主 checkout 的 `node_modules`、修剪 Angular 測試快取，並在移除 worktree 前保護連結與工作檔；`review-gate-hooks` 在 `git commit` 前核對單號與新功能分支的必做審查，在 `git push` 前確認最後一次改檔後已跑 `code-review`。各插件可各自安裝。每個 agent 選擇直接安裝、連結或技能插件其中一種方式。
 
 - **Codex** 在此 repo 根目錄執行 `codex plugin marketplace add .`，在 Codex 的 `/plugins` 或桌面插件目錄選 Zokmi Workflows 並安裝 Agent Workflows。若從 Git 掛載 marketplace，可用 `codex plugin marketplace add zokmi/agent-workflows --ref <ref>`，將 `<ref>` 換成已發布且包含 coding-style 的標籤或完整 commit SHA。用 `codex plugin marketplace upgrade zokmi-workflows` 更新設定的來源，新會話再確認技能。 [OpenAI 插件封裝與 marketplace](https://developers.openai.com/plugins/build/plugins)
 - **Claude Code** 在此 repo 根目錄執行 `claude plugin marketplace add .`、`claude plugin install agent-workflows@zokmi-workflows`。Git 遠端可用 `claude plugin marketplace add zokmi/agent-workflows`，固定版本可先 checkout 標籤再選本機目錄。更新本機 checkout 後，用 `claude plugin marketplace update zokmi-workflows`、`claude plugin update agent-workflows@zokmi-workflows` 並開新會話。 [Claude Code marketplace](https://code.claude.com/docs/en/plugins/create-marketplace)
 
 使用包含 coding-style 的版本時，先安裝技能並在新會話確認 `coding-style status` 與 `check`。若要啟用 Claude hooks，先依 [本機切換步驟](docs/migration.md#claude-hooks-正式環境切換) 核對舊 hook，再到每個確認可信任、要啟用 hooks 的工作區執行 `claude plugin install coding-style-hooks@zokmi-workflows --scope local`，並從該工作區開新會話。更新同一個 marketplace 後，在已啟用的工作區執行 `claude plugin update coding-style-hooks@zokmi-workflows --scope local`。Hook 插件的 Node exec form 需要 Claude Code 2.1.139 或更新版本。專案指令由各專案的 AGENTS.md／CLAUDE.md 載入。安裝器自動發現 `skills/*/SKILL.md`。 [Hook 觸發與放行條件](docs/claude-hooks.md)
 
-`worktree-env-hooks` 只做本機環境維護，不讀專案設定，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#worktree-env-hooks-正式環境切換) 核對並移除全域的同名舊 hook，再執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user` 並開新會話。更新時執行 `claude plugin update worktree-env-hooks@zokmi-workflows --scope user`。
+`worktree-env-hooks` 只做本機環境維護，不讀專案設定，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#worktree-env-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update worktree-env-hooks@zokmi-workflows --scope user`。
+
+`review-gate-hooks` 把 [首次提交與交付審查](AGENTS.md#首次提交與交付審查) 落實成 Claude Code 的 PreToolUse 閘門，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#review-gate-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update review-gate-hooks@zokmi-workflows --scope user`。 [觸發與放行條件](docs/claude-hooks.md#review-gate-hooks-行為)
 
 ## 驗證與發布
 
@@ -103,6 +123,7 @@ node --test
 claude plugin validate .
 claude plugin validate ./plugins/coding-style-hooks
 claude plugin validate ./plugins/worktree-env-hooks
+claude plugin validate ./plugins/review-gate-hooks
 ```
 
 [GitHub Actions](.github/workflows/release.yml) 在 Windows、macOS 和 Linux 跑安裝、同步及發布封裝測試。發布前同步更新插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。三平台測試通過後才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。
