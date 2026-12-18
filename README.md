@@ -1,6 +1,6 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用五個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用六個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
 
 ## 安裝指定版本
 
@@ -10,12 +10,12 @@
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.10
+git switch --detach v0.2.11
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.10` 是指定版本的示例，包含 `coding-style`、`agent-roster` 與 `iso27001-secure-code-review`。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.11` 是指定版本的示例，包含 `coding-style`、`agent-roster`、`iso27001-secure-code-review` 與 `generating-third-party-package-report`。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -23,6 +23,7 @@ node scripts/install.mjs
 ### 升級已有的技能副本
 
 1. 取得目標版本，執行 `node scripts/install.mjs --preview`。從 0.1.x 升級時，已有的 `development-workflow` 副本可能因新增規範提案步驟而回報 `Conflict`，新技能會顯示 `WouldInstall`。
+   從 0.2.10 或更早版本升級時，若已另外安裝 `third-party-package-report@third-party-package-plugins` 插件或在技能目錄放了 `generating-third-party-package-report`，安裝後會出現同名技能。確認舊插件沒有本機修改後執行 `claude plugin uninstall third-party-package-report@third-party-package-plugins --scope user`（Codex 用 `codex plugin remove third-party-package-report@third-party-package-plugins`），只保留本插件版本；技能目錄的舊副本依下一步處理。
    從 0.2.8 或更早版本升級時，若使用者技能目錄已有自行放置的 `iso27001-secure-code-review`，內容不同會回報 `Conflict`；採插件安裝時則會與插件技能同名並存。依下一步確認後移出舊副本，只保留本插件版本。
 2. 逐一比對舊版 Release 內的技能目錄與發生衝突的安裝目錄，包括額外檔案。例如執行 `git diff --no-index -- "<舊版技能目錄>" "<本機技能目錄>"` 查看差異。有本機修改或無法確認來源時，保留原件，由維護者決定需要保留或合併的內容。
 3. 確認為未修改的舊版副本後，將整個舊技能目錄移到兩個 agent 技能搜尋目錄以外的獨立備份位置。再次預覽應顯示 `WouldInstall`，執行安裝後重跑預覽，核對所有技能均為 `Unchanged`。連結安裝在原 checkout 以 `--link --preview` 核對。
@@ -57,6 +58,10 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 開發、除錯或審查時，若發現有證據支持、值得跨專案採用的規則，`development-workflow` 會引導 agent 叫用 `propose-workflow-rule`。你也可以直接叫用它。Agent 先查既有規範與提案，再提供建議條文、適用範圍、目標檔案，以及預定開 PR 的 repo，請你決定是否採用。
 
 你明確同意條文與發送 PR 後，agent 才在共用 repo 的獨立分支修改規範、執行適用審查並開 PR，回報連結供維護者審核。若你要求改寫，agent 會再確認新版條文。若你拒絕或尚未回覆，原開發工作可繼續，規範提案不寫入、不送出。
+
+## 第三方套件清單
+
+`generating-third-party-package-report` 用於列出 .NET API（csproj、sln、Directory.Packages.props）或 Angular 前端（package.json、angular.json）使用中的第三方套件與授權，例如資安、法遵或客戶要求的套件清單，或找出可移除的套件。需要 Python 3；Angular 專案須先 `npm install`，.NET 授權讀自本機 NuGet 快取。技能以 `python -I` 執行同包的 `scripts/collect_packages.py` 收集證據，依 `assets/report-template.md` 產出 `docs/<範圍>-第三方套件清單.md`，只列使用中的套件。未使用、待確認、授權風險等分析放在對話回報。報告須經獨立唯讀子代理逐項檢核全部 PASS 才交付。Claude Code 直接安裝時用 `/generating-third-party-package-report`，插件安裝時用 `/agent-workflows:generating-third-party-package-report`。
 
 ## 健檢工作流與產生子代理
 
