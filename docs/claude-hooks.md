@@ -52,7 +52,7 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 | --- | --- | --- |
 | `commit-number-guard.mjs` | `if: Bash(*git*commit*)` | 分支末段為可帶 # 的 1～6 位純數字時，比對訊息開頭單號，不同或缺少時 ask。分支沒有單號但訊息有單號時附提醒並放行，兩邊皆無時 ask。無法解析訊息（如 `-F`、`--no-edit`）不介入。支援 `git -C <目錄>`。 |
 | `commit-review-gate.mjs` | `if: Bash(*git*commit*)` | 只對 `feature/*` 與符合 `^\d+(?:$|[-_])` 的分支檢查。從本對話第一次辨識到改檔起，要求 `code-review`、`security-review`、`iso27001-secure-code-review` 的 Skill 呼叫或 slash 指令都出現過，缺項 deny。子代理（有 `agent_id`）的 commit、本對話沒改檔、`git` 前綴 `SKIP_REVIEW_GATE=1` 時放行；略過限使用者明確授權。熱修與 BDD 審核仍由共用規範要求。 |
-| `push-review-guard.mjs` | `if: Bash(*git*push*)` | 掃最後一次辨識到的改檔後有無 `code-review`，`hotfix/*` 另查 `security-review`，缺少時 ask。純刪除、單獨推送 `--tags`、試跑（`--dry-run` 或 `-n`）不檢查。混合推送分支時仍檢查。 |
+| `push-review-guard.mjs` | `if: Bash(*git*push*)` | 對話紀錄可讀時，從最後一次辨識到的改檔後檢查 `code-review`。沒有辨識到改檔時仍檢查整段對話（含僅用 Bash 改檔），`hotfix/*` 另查 `security-review`，缺少時 ask。純刪除、單獨推送 `--tags`、試跑（`--dry-run` 或 `-n`）不檢查。混合推送分支時仍檢查。 |
 
 與原本 `~/.claude/hooks` 腳本的差異：commit／push 解析可略過 `-c`、`--no-pager` 等 git 全域選項，單號檢查也認得 `-am "…"` 這類合併短旗標；三支 hook 都改用 `git branch --show-current` 取分支，detached HEAD 時提示訊息顯示「(未知)」；`commit-review-gate` 的 deny 訊息把審查範圍寫成「相對整合分支 merge base」，不再寫死 develop。
 

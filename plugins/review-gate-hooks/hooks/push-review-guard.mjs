@@ -39,7 +39,6 @@ function pushesToCheck(command) {
  * @returns {string[]} 缺少的審查技能名稱
  */
 export function missingPushReviews(branch, reviews) {
-  if (!reviews.sawEdit) return [];
   const missing = [];
   if (!reviews.codeReview) missing.push('code-review');
   if (/^hotfix\//.test(branch) && !reviews.securityReview) missing.push('security-review');
@@ -73,13 +72,14 @@ function main() {
     if (evidence && !pushesReviewedHead(command, evidence)) {
       return emitPreToolUse('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
     }
-    if (evidence || !reviews?.sawEdit) continue;
+    if (evidence || !reviews) continue;
     const branch = currentBranch(cwd) || '';
     const missing = missingPushReviews(branch, reviews);
     if (missing.length === 0) continue;
+    const scope = reviews.sawEdit ? '本次對話最後一次修改檔案後' : '本次對話中';
     return emitPreToolUse(
       'ask',
-      `本次對話最後一次修改檔案後尚未執行 ${missing.join('、')}（分支 ${branch || '未知'}）。交付前必審：確認已審過（例如在別的對話或由子代理完成）再推送。`
+      `${scope}尚未執行 ${missing.join('、')}（分支 ${branch || '未知'}）。交付前必審：確認已審過（例如在別的對話或由子代理完成）再推送。`
     );
   }
 }
