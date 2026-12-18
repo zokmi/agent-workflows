@@ -55,7 +55,10 @@ export function readHookInput() {
  * @returns {string|null}
  */
 export function currentBranch(cwd) {
-  const r = spawnSync('git', ['-C', cwd, 'branch', '--show-current'], { encoding: 'utf8' });
+  // 從家目錄啟動，避免 Windows 優先執行待審專案內的 git.exe。
+  const r = spawnSync('git', ['-C', resolve(cwd), 'branch', '--show-current'], {
+    cwd: homedir(), windowsHide: true, encoding: 'utf8',
+  });
   return r.status === 0 ? r.stdout.trim() : null;
 }
 

@@ -1,6 +1,22 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用六個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用九個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+
+## 交付審查與跨會話交接
+
+| 技能 | Codex | Claude Code 插件 |
+| --- | --- | --- |
+| [交付審查](skills/delivery-review/SKILL.md) | `$delivery-review` | `/agent-workflows:delivery-review` |
+| [SQL 升級審查](skills/sql-migration-review/SKILL.md) | `$sql-migration-review` | `/agent-workflows:sql-migration-review` |
+| [跨會話交接](skills/session-handoff/SKILL.md) | `$session-handoff` | `/agent-workflows:session-handoff` |
+
+使用同一個 worktree 時，可以請 Claude Code 保存進度，再用 Codex 接手。直接安裝的 Claude Code 使用 `/session-handoff`。工具用 `save` 保存去識別化摘要，`resume` 比對分支、HEAD 和變更內容，`close` 封存。移除 worktree 前另存需保留的紀錄。
+
+開發流程包含 [分支來源與 hotfix 回併檢查](skills/development-workflow/references/git-integration.md)、[推送帳號與目的地檢查](skills/development-workflow/references/git-push.md) 及 [服務、資料庫與機密檢查](skills/development-workflow/references/environment-preflight.md)。這些步驟由 agent 依任務執行。
+
+審查通過後可依 [交付審查](skills/delivery-review/SKILL.md) 用 `--record` 記下各報告雜湊，兩端以 `--verify` 重查。Claude Code 的選裝 [review-gate-hooks](docs/claude-hooks.md) 會核對現有紀錄。Codex 使用同一套 CLI。紀錄和交接皆在工作樹的 Git 私有目錄，不會隨 push 傳送。
+
+Claude Code 直接安裝時用 `/delivery-review` 或 `/sql-migration-review`。更新插件或安裝技能後開新會話。交付審查需要 Git 和 Node.js 20 以上，請提供合併目標與驗收範圍。可先要求「以 origin/develop 為目標審查目前變更，列出候選指紋和待審項目，不提交」。SQL 審查可單獨要求「唯讀審查來源和交付 SQL，列出缺少的升級測試證據」。隔離實測須有相應授權。
 
 ## 安裝指定版本
 
@@ -64,6 +80,8 @@ CLI 和 Claude Code 的選裝 hooks 需要 Node.js 20 以上。共用安裝、�
 `generating-third-party-package-report` 用於列出 .NET API（csproj、sln、Directory.Packages.props）或 Angular 前端（package.json、angular.json）使用中的第三方套件與授權，例如資安、法遵或客戶要求的套件清單，或找出可移除的套件。需要 Python 3；Angular 專案須先 `npm install`，.NET 授權讀自本機 NuGet 快取。技能以 `python -I` 執行同包的 `scripts/collect_packages.py` 收集證據，依 `assets/report-template.md` 產出 `docs/<範圍>-第三方套件清單.md`，只列使用中的套件。未使用、待確認、授權風險等分析放在對話回報。報告須經獨立唯讀子代理逐項檢核全部 PASS 才交付。Claude Code 直接安裝時用 `/generating-third-party-package-report`，插件安裝時用 `/agent-workflows:generating-third-party-package-report`。
 
 ## 健檢工作流與產生子代理
+
+在目標專案執行 `node "<技能目錄>/agent-roster/bin/agent-roster.mjs" compare` 比較 Claude Code 與 Codex 的插件設定、版本、重複技能、工作流缺項及 Hook 事件。可用 `--available <檔案>` 補充目前 Codex 會話列出的技能。快取版本僅作線索，啟用與載入狀態須分開核對。
 
 `agent-roster` 用 `detect` 與 `audit` 盤點已安裝項目，並核對工作流文件引用。Claude Code 模式讀取插件、技能、子代理與指令。Codex 模式在兩個命令都加 `--agent codex`，檢查使用者及專案的 `AGENTS.md` 和 `.agents/skills`。已啟用插件的技能說明只用來判定項目是否已接上工作流，不回報其中的失效引用。健檢列出找不到、已停用、未被引用及重複定義的項目。Agent 確認結果後提出修正。共用規範走 `propose-workflow-rule`，私人與專案指令在你同意後修改，插件啟停由你決定。 [健檢結果判讀](skills/agent-roster/references/workflow-audit.md)
 

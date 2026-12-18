@@ -44,6 +44,8 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 
 ## review-gate-hooks 行為
 
+優先規則適用於 [delivery-review](../skills/delivery-review/SKILL.md) 的 `--record` 紀錄。兩支審查 hook 在辨識到要檢查的命令時，從實際 worktree 私有 Git 目錄核對候選與每項報告雜湊格式。有效時採用跨會話紀錄，過期、損毀或缺項時 deny。提交後 HEAD 改變，推送前需重新確認並更新紀錄。紀錄由本機使用者提供，無法防止本機竄改。Hook 不讀報告原文，仍需由交付者核對報告及實際提交與推送範圍。下列對話判定只在無紀錄時使用。Codex 用相同 CLI 的 `--verify`。兩個插件各帶一份 evidence.mjs，修改後同步副本並執行 tests/delivery-review.test.mjs。
+
 插件以使用者範圍安裝，對所有專案生效：`claude plugin install review-gate-hooks@zokmi-workflows --scope user`。三支 hook 都掛在 PreToolUse 的 Bash 上，以 `if` 過濾 commit／push 指令；hook 本身出錯、輸入無法解析或讀不到 transcript 時一律放行。 [正式環境切換](migration.md#review-gate-hooks-正式環境切換)
 
 | Hook | 觸發 | 範圍 |
@@ -57,3 +59,5 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 三支 hook 逐段檢查串接的 Git 指令，略過引號中的指令範例，未加引號的 `-C ~/repo` 會展開家目錄。`SKIP_REVIEW_GATE=1` 只適用於該段 commit。`readonly-auditor`、`sdd-reviewer`、`screenshot-verifier` 視為唯讀。對話中未辨識到改檔時，push 也會放行。解析器未涵蓋完整 Bash 語法，例如巢狀指令替換與任意 heredoc。
 
 改檔的辨識涵蓋 Edit／Write／MultiEdit／NotebookEdit、可寫的 Task／Agent 與 Workflow。審查技能呼叫到下一則真人訊息之間派出的子代理視為審查的一部分，不算改檔。Shell 直接改檔（sed、重新導向）看不到。審查訊號以整個對話計，不分 repo 或分支，也不確認審查結論與發現處置。
+
+有有效交付紀錄時，只對單一 git push 命令中明確指定的 HEAD、目前分支全名或相同的完整 commit SHA 採用該紀錄。多來源、其他分支、隱含來源、複合命令和無法識別的形式要求人工確認。仍須自行核對目的地、Git 設定與實際送出的 refs。

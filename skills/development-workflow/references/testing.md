@@ -17,3 +17,5 @@
 - 自動產生的 API client（如 `src/services/api/`）不需另外撰寫測試。
 - 測試須涵蓋分支與邊界情境（錯誤回應、空值、權限關閉等），而非只測 happy path。
 - 執行方式：於各前端專案目錄下 `npm test`；單一檔案用 `npm test -- --include='**/my.component.spec.ts'`。
+
+實測前依 [環境核對](environment-preflight.md) 確認目標、授權及工具回顯風險。
