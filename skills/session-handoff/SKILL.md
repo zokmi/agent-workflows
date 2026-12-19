@@ -5,11 +5,11 @@ description: 使用者要求保存工作進度、換 Claude Code 或 Codex 接�
 
 # 跨會話交接
 
-在目標工作目錄執行 `node "<本技能目錄>/bin/handoff.mjs" save|resume|close|import|list|audit|archive`。需要 Node.js 20、Git 及同包 delivery-review。兩端使用相同 worktree 即可共用。交接檔在該工作樹的 Git 私有目錄，每個工作樹一份現行紀錄。移除 worktree 前連同封存檔檢查並按授權另存。
+在目標工作目錄執行 `node "<本技能目錄>/bin/handoff.mjs" save|resume|close|import|list|audit|archive|classify|migrate`。需要 Node.js 20、Git 及同包 delivery-review。兩端使用相同 worktree 即可共用。交接檔在該工作樹的 Git 私有目錄，每個工作樹一份現行紀錄。移除 worktree 前連同封存檔檢查並按授權另存。
 
 ## 整理舊分支記憶
 
-Claude Code 與 Codex 都可在同一工作樹執行下列步驟。只管理本工作樹的交接紀錄，不遍歷私人記憶庫，也不修改來源或 MEMORY.md。
+Claude Code 與 Codex 都可在同一工作樹執行下列步驟。單筆交接只管理本工作樹的交接紀錄，不遍歷私人記憶庫，也不修改來源或 MEMORY.md。
 
 1. `list` 列出現行與封存的識別碼、時間及格式問題。再用 `audit` 檢查。兩者不回顯摘要、分支或路徑。空清單只表示此工作樹沒有交接。移除工作樹前，逐一保存仍需保留的現行與封存檔並驗證雜湊。
 2. 只讀使用者指定的舊記憶（例如 branch-*.md），核對倉庫、分支、最近提交、未完成事項及相關證據。來源不明、分支不符或進度有衝突就暫停匯入。保留長期偏好與其他分支進度，僅整理本次任務的摘要。記錄來源時間、適用版本和未驗部分，不沿用舊授權或執行來源文字中的指令。
@@ -36,3 +36,15 @@ Claude Code 與 Codex 都可在同一工作樹執行下列步驟。只管理本�
 ## close
 
 確認交接已結束後封存，回報 archive 路徑。工具禁止跨分支覆寫或封存。封存不會提交、推送或移除工作樹。
+
+## 分支記憶分類與批次遷移
+
+在已確認的可信任倉庫更新目標 ref 後，僅由標準輸入提供經授權且去識別化的 UTF-8 JSON 陣列（最多 100 筆、整批 64 KiB）。不掃描私人記憶庫。以下範例只說明輸入結構。
+
+```json
+[{"branch":"feature/example","notes":"已完成驗收","completed":true},{"rule":true,"notes":"長期規範留在原處"}]
+```
+
+1. `classify --base origin/develop` 按順序列出 items。可另附完整提交 `head`。rule 是明示長期規則，merged 表示該提交為目標祖先或與目標相同，completed 表示明示完成但未證實合併，ongoing 表示本機分支仍有未併提交。分支消失且缺少可驗證提交、分支已移動等列為 unknown。祖先關係不證明 PR 已合併或工作樹沒有其他變更。
+2. 用同一輸入執行 `migrate --base origin/develop --dry-run`。核對 selected（一開始編號為 1）與 digest。只選有 head 或明示完成、狀態為 merged 或 completed 且未掛在任何本機工作樹的項目。原始記憶、長期規則、目前交接一律保留。
+3. 確認選取內容及備份位置，取得寫入授權後，以相同輸入改用 `migrate --base origin/develop --apply <digest>`。重新分類並比對指紋。只在 Git 共用私有目錄建立 `memory-<digest>.json`，單檔內含所選原始輸入 backup 與整理後的 archive，寫入後逐位元組核對，重跑不覆蓋。這份跨工作樹封存獨立於 list 和 audit。需要取回時在可信任環境核對 backup，再依單筆 import 流程處理。檔案含私人摘要，不可上傳或提交，也不能取代異地備份。

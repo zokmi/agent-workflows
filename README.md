@@ -50,12 +50,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.18
+git switch --detach v0.2.19
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.18` 是指定版本的示例，包含全部十個技能。此版新增規範章節差異預覽、記憶引用檢查與相似 Hook 比對，並強化 SQL 例外檢查。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.19` 是指定版本的示例，包含全部十個技能。此版新增分支記憶分類與批次封存、會話審查能力配對、工作樹與發布檢查及插件版本健檢。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -139,6 +139,15 @@ node scripts/sync.mjs --branch main
 `worktree-env-hooks` 只做本機環境維護，不讀專案設定，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#worktree-env-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install worktree-env-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update worktree-env-hooks@zokmi-workflows --scope user`。
 
 `review-gate-hooks` 把 [首次提交與交付審查](AGENTS.md#首次提交與交付審查) 落實成 Claude Code 的 PreToolUse 閘門，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#review-gate-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update review-gate-hooks@zokmi-workflows --scope user`。 [觸發與放行條件](docs/claude-hooks.md#review-gate-hooks-行為)
+
+## 兩端共用的維護工具
+
+| 用途 | 技能及入口 |
+| --- | --- |
+| 分類分支記憶、預覽及備份封存 | [session-handoff](skills/session-handoff/SKILL.md) 的 classify、migrate |
+| 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session |
+| 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
+| 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
 
 ## 驗證與發布
 

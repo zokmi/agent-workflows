@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,4 +94,44 @@ test('交接不污染工作樹、識別變更、拒絕跨分支覆寫並保留�
   assert.equal(broken.status, 1);
   assert.match(broken.stdout, /invalid/);
   assert.doesNotMatch(broken.stdout + broken.stderr, /PRIVATE/);
+});
+
+test('分支記憶依可驗證的提交、完成標記及長期規則分類，不洩漏摘要', t => {
+  const { git, handoff } = fixture(t);
+  const head = git('rev-parse', 'HEAD').stdout.trim();
+  git('switch', '-c', 'feature/x');
+  git('-c', 'user.name=test', '-c', 'user.email=a@b.c', '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'work');
+  git('branch', 'feature/#6587_fix');
+  const rows = [{ branch: 'feature/#6587_fix' }, { branch: 'feature/x', completed: true },
+    { branch: 'gone', head }, { branch: 'gone' }, { rule: true }];
+  const result = handoff('classify', JSON.stringify(rows.map(row => ({ ...row, notes: 'PRIVATE' }))), '--base', 'main');
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /PRIVATE|feature|gone/);
+  assert.deepEqual(JSON.parse(result.stdout).items.map(row => row.state), ['ongoing', 'completed', 'merged', 'unknown', 'rule']);
+  assert.equal(handoff('classify', '[{"branch":"--help","notes":"x"}]', '--base', 'main').status, 2);
+});
+
+test('批次預覽須核准同一份輸入，只備份封存已結案記憶且可重驗', t => {
+  const { cwd, git, handoff } = fixture(t);
+  const input = JSON.stringify([{ branch: 'gone', head: git('rev-parse', 'HEAD').stdout.trim(), notes: 'PRIVATE' },
+    { rule: true, notes: '保留' }]);
+  const args = ['--base', 'main'];
+  const preview = handoff('migrate', input, ...args, '--dry-run');
+  assert.equal(preview.status, 0, preview.stderr);
+  const { digest, selected } = JSON.parse(preview.stdout);
+  assert.deepEqual(selected, [1]);
+  const file = join(cwd, '.git', 'memory-' + digest + '.json');
+  assert.equal(existsSync(file), false);
+  assert.equal(handoff('migrate', input, ...args).status, 2);
+  const apply = [...args, '--apply', digest];
+  assert.equal(handoff('migrate', input.replace('PRIVATE', 'changed'), ...apply).status, 2);
+  assert.equal(handoff('migrate', input.replace('PRIVATE', 'token=bad'), ...args, '--dry-run').status, 2);
+  const result = handoff('migrate', input, ...apply);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(preview.stdout + result.stdout, /PRIVATE|gone/);
+  assert.equal(JSON.parse(readFileSync(file)).archive[0].notes, 'PRIVATE');
+  assert.equal(JSON.parse(readFileSync(file)).backup.length, 1);
+  assert.equal(handoff('migrate', input, ...apply).status, 0);
+  writeFileSync(file, 'changed');
+  assert.equal(handoff('migrate', input, ...apply).status, 2);
 });
