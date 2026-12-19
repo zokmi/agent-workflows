@@ -12,7 +12,7 @@ node skills/workflow-config/bin/workflow-config.mjs compare
 node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
 ```
 
-兩端都能用 `workflow-config compare` 查看受管理章節的增刪修改與 SQL 例外衝突。用 Codex 的 `$agent-roster` 或 Claude Code 的 `/agent-workflows:agent-roster` 執行 [compare](skills/agent-roster/SKILL.md)，核對完全重複與疑似等效的 Hook。只有明確指定 `--memory <Markdown>` 才檢查該記憶的工具引用與插件版本路徑。
+自 v0.2.18 起，兩端都能用 `workflow-config compare` 查看受管理章節的增刪修改與 SQL 例外衝突。用 Codex 的 `$agent-roster` 或 Claude Code 的 `/agent-workflows:agent-roster` 執行 [compare](skills/agent-roster/SKILL.md)，核對完全重複與疑似等效的 Hook。只有明確指定 `--memory <Markdown>` 才檢查該記憶的工具引用與插件版本路徑。
 
 先檢查個人指令、既有匯入和專案規範的重疊與例外。確認目標後才執行 `sync`，需要回復時先用 `rollback --backup <備份識別碼> --dry-run`。維護者更新根目錄 AGENTS.md 時須同步 skills/workflow-config/references/AGENTS.md，安裝測試會比對兩者。
 
@@ -50,12 +50,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.17
+git switch --detach v0.2.18
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.17` 是指定版本的示例，包含全部十個技能。此版新增 Claude Code 與 Codex 共用的 Windows 疑難排解指引。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.18` 是指定版本的示例，包含全部十個技能。此版新增規範章節差異預覽、記憶引用檢查與相似 Hook 比對，並強化 SQL 例外檢查。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
