@@ -12,6 +12,8 @@ node skills/workflow-config/bin/workflow-config.mjs compare
 node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
 ```
 
+兩端都能用 `workflow-config compare` 查看受管理章節的增刪修改與 SQL 例外衝突。用 Codex 的 `$agent-roster` 或 Claude Code 的 `/agent-workflows:agent-roster` 執行 [compare](skills/agent-roster/SKILL.md)，核對完全重複與疑似等效的 Hook。只有明確指定 `--memory <Markdown>` 才檢查該記憶的工具引用與插件版本路徑。
+
 先檢查個人指令、既有匯入和專案規範的重疊與例外。確認目標後才執行 `sync`，需要回復時先用 `rollback --backup <備份識別碼> --dry-run`。維護者更新根目錄 AGENTS.md 時須同步 skills/workflow-config/references/AGENTS.md，安裝測試會比對兩者。
 
 ## 交付審查與跨會話交接

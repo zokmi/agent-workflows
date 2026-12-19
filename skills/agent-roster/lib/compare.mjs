@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { createReader } from './fs-guard.mjs';
-import { cacheEntries, codexCopies, duplicateHooks, duplicates, ruleOverlap, runtimePlugins } from './overlap.mjs';
+import { cacheEntries, codexCopies, hookGroups, duplicates, ruleOverlap, runtimePlugins } from './overlap.mjs';
+import { memoryScanner } from './memory.mjs';
+import { pathKey, realRoot } from './paths.mjs';
 import { detect } from './inventory.mjs';
 import { audit, discoverFiles } from './workflow-audit.mjs';
 
@@ -38,7 +40,7 @@ function summarize(files, inventory, settings, available) {
     documents: report.files.length,
     findings: report.findings.map(({ ref, status, line }) => ({ ref, status, line })),
     duplicates: inventory.duplicates,
-    duplicateHooks: duplicateHooks(settings, inventory.plugins),
+    ...hookGroups(settings, inventory.plugins),
   };
 }
 
@@ -47,12 +49,14 @@ export function compare({ home, project, available, runtime, memory = [] }) {
   const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
+  const sharedRoot = project && pathKey(realRoot(project)) === pathKey(realRoot(home));
   const claude = { home, project, agent: 'claude' };
   const codex = { home, project, agent: 'codex' };
   const inventory = detect(claude);
   const configs = [user.readJson(join(home, '.claude', 'settings.json'))];
   if (local) {
-    for (const file of ['settings.json', 'settings.local.json']) configs.push(local.readJson(join(project, '.claude', file)));
+    if (!sharedRoot) configs.push(local.readJson(join(project, '.claude', 'settings.json')));
+    configs.push(local.readJson(join(project, '.claude', 'settings.local.json')));
   }
   const flags = Object.assign(Object.create(null), ...configs.map(config => config?.enabledPlugins));
   const states = codexStates(user.readText(join(home, '.codex', 'config.toml')));
@@ -76,7 +80,7 @@ export function compare({ home, project, available, runtime, memory = [] }) {
     }];
   }));
   const hooks = [user.readJson(join(home, '.codex', 'hooks.json'))];
-  if (local) hooks.push(local.readJson(join(project, '.codex', 'hooks.json')));
+  if (local && !sharedRoot) hooks.push(local.readJson(join(project, '.codex', 'hooks.json')));
   const docs = discoverFiles(claude);
   const policies = discoverFiles(codex);
   const codexInventory = detect(codex);
@@ -95,9 +99,13 @@ export function compare({ home, project, available, runtime, memory = [] }) {
   const enabled = runtime ? [...listed.keys()].filter(id => listed.get(id).enabled) : [...states.keys()].filter(id => states.get(id));
   Object.assign(b, duplicates(enabled, [...codexInventory.items, ...codexCopies(home, cache, listed)]));
   b.pluginSource = runtime ? 'installed' : 'config';
+  const scan = memoryScanner(inventory, codexInventory, available, a.disabledSkills, plugins, runtime);
+  const memoryFindings = [];
+  const overlap = ruleOverlap(home, project, memory, [...docs, ...policies], (text, index) => {
+    for (const finding of scan(text, index)) memoryFindings.push(finding);
+  });
   return {
-    plugins, claude: a, codex: b,
-    overlap: ruleOverlap(home, project, memory, [...docs, ...policies]),
+    plugins, claude: a, codex: b, overlap, memoryFindings,
     hookDifferences: {
       claudeOnly: a.hooks.filter(event => !b.hooks.includes(event)),
       codexOnly: b.hooks.filter(event => !a.hooks.includes(event)),

@@ -124,3 +124,85 @@ test('快取內連結不能跨到同一使用者的私人技能', t => {
   const runtime = [{ name: 'demo', marketplaceName: 'm', enabled: true, version: '1' }];
   assert.deepEqual(compare({ home, runtime }).codex.identicalSkills, []);
 });
+
+test('只稽核明示記憶的工具、停用技能及過期插件路徑，不輸出原文', t => {
+  const home = mkdtempSync(join(tmpdir(), 'memory-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude/settings.json'), JSON.stringify({ skillOverrides: { 'secret-skill': 'off' } }));
+  const file = join(home, 'PRIVATE.md');
+  writeFileSync(file, ['工具 `secret-tool`', '技能 `secret-skill`', '技能 `$valid`',
+    '~/.codex/plugins/cache/m/p/1.2.0/skills/PRIVATE', '~/.codex/plugins/cache/m/p/2.0.0/skills/PRIVATE'].join('\n'));
+  const runtime = [{ name: 'p', marketplaceName: 'm', installed: true, enabled: true, version: '2.0.0' }];
+  assert.deepEqual(compare({ home }).memoryFindings, []);
+  const report = compare({ home, runtime, available: ['valid'], memory: [file, file] });
+  assert.deepEqual(report.memoryFindings.filter(f => f.agent === 'codex'), [
+    { memory: 1, line: 1, agent: 'codex', kind: 'reference', status: 'missing' },
+    { memory: 1, line: 2, agent: 'codex', kind: 'reference', status: 'missing' },
+    { memory: 1, line: 4, agent: 'codex', kind: 'pluginPath', status: 'outdated' },
+  ]);
+  assert.ok(report.memoryFindings.some(f => f.agent === 'claude' && f.line === 2 && f.status === 'disabled'));
+  assert.doesNotMatch(JSON.stringify(report.memoryFindings), /PRIVATE|secret/);
+  assert.ok(compare({ home, memory: [file] }).memoryFindings.some(f => f.agent === 'codex' && f.status === 'unknown'));
+});
+
+test('辨識相同 Hook 的命令列和 args，保留不同腳本、條件與執行選項', t => {
+  const home = mkdtempSync(join(tmpdir(), 'hooks-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.codex'));
+  const base = { command: 'node', args: ['PRIVATE file.mjs'], if: 'git' };
+  const hooks = { PreToolUse: [
+    { matcher: 'Edit|Write', hooks: [base, { ...base, args: ['other.mjs'] },
+      { ...base, if: 'new' }, { ...base, async: true }, { ...base, timeout: 10 }] },
+    { matcher: 'Write|Edit', hooks: [{ command: 'node   "PRIVATE file.mjs"', if: 'git' }] },
+    { matcher: 'Edit', hooks: [{ ...base }, { ...base, args: ['different'] }] },
+  ] };
+  writeFileSync(join(home, '.codex/hooks.json'), JSON.stringify({ hooks }));
+  const report = compare({ home }).codex;
+  assert.deepEqual(report.duplicateHooks, []);
+  assert.deepEqual(report.similarHooks, [{ event: 'PreToolUse', count: 2 }]);
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE|other.mjs/);
+});
+
+test('已啟用插件的根目錄變數可對應本機路徑，不混淆不同插件', t => {
+  const home = mkdtempSync(join(tmpdir(), 'hooks-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
+  const plugins = {};
+  for (const id of ['a', 'b']) {
+    const installPath = join(home, id);
+    plugins[id + '@m'] = [{ installPath, scope: 'user' }];
+    mkdirSync(join(installPath, 'hooks'), { recursive: true });
+    writeFileSync(join(installPath, 'hooks/hooks.json'), JSON.stringify({ hooks: {
+      Stop: [{ command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/x.mjs'] }],
+    } }));
+  }
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins }));
+  writeFileSync(join(home, '.claude/settings.json'), JSON.stringify({
+    enabledPlugins: { 'a@m': true, 'b@m': true }, hooks: { Stop: [{ command: 'node "' + join(home, 'a', 'x.mjs') + '"' }] },
+  }));
+  const { claude } = compare({ home });
+  assert.deepEqual(claude.duplicateHooks, []);
+  assert.deepEqual(claude.similarHooks, [{ event: 'Stop', count: 2 }]);
+});
+
+test('明示記憶也被匯入時仍查短名與停用路徑，家目錄兼專案時不重複計數', t => {
+  const home = mkdtempSync(join(tmpdir(), 'compare-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.codex'));
+  writeFileSync(join(home, '.codex/config.toml'), '[plugins."p@m"]\nenabled = false');
+  writeFileSync(join(home, '.codex/hooks.json'), JSON.stringify({ hooks: { Stop: [{ command: 'node x' }] } }));
+  mkdirSync(join(home, '.claude'));
+  const settings = JSON.stringify({ hooks: { Stop: [{ command: 'node x' }] } });
+  writeFileSync(join(home, '.claude/settings.json'), settings);
+  writeFileSync(join(home, '.claude/settings.local.json'), settings);
+  const file = join(home, '.codex/AGENTS.md');
+  writeFileSync(file, '技能 `$valid`\n~/.codex/plugins/cache/m/p/1/x.md');
+  const report = compare({ home, project: home, available: ['p:valid'], memory: [file, file] });
+  assert.equal(report.overlap.memoryFiles, 1);
+  assert.deepEqual(report.memoryFindings, [
+    { memory: 1, line: 2, agent: 'codex', kind: 'pluginPath', status: 'disabled' },
+  ]);
+  assert.deepEqual(report.codex.duplicateHooks, []);
+  assert.deepEqual(report.claude.duplicateHooks, [{ event: 'Stop', count: 2 }]);
+});
