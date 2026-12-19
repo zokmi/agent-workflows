@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { createReader } from './fs-guard.mjs';
+import { cacheEntries, codexCopies, duplicateHooks, duplicates, ruleOverlap, runtimePlugins } from './overlap.mjs';
 import { detect } from './inventory.mjs';
 import { audit, discoverFiles } from './workflow-audit.mjs';
 
@@ -21,26 +22,14 @@ function codexStates(text = '') {
   return states;
 }
 
-/** 只列設定明確啟用且 manifest 名稱吻合的快取候選版本。 */
-function cachedVersions(reader, home, id) {
-  const [name, market] = id.split('@');
-  const root = join(home, '.codex', 'plugins', 'cache', market, name);
-  const versions = new Set();
-  for (const dir of reader.list(root)) {
-    const manifest = reader.readJson(join(root, dir, '.codex-plugin', 'plugin.json'));
-    if (manifest?.name === name && typeof manifest.version === 'string') versions.add(manifest.version);
-  }
-  return [...versions].sort();
-}
-
 /** 保留啟用、停用與未知三種狀態。 */
 function state(value) {
   return value === true ? 'enabled' : value === false ? 'disabled' : 'unknown';
 }
 
 /** 只回傳 Hook 事件名稱及技能引用，省略命令、路徑與文件原文。 */
-function summarize(options, inventory, settings, available) {
-  const report = audit(inventory, discoverFiles(options), available);
+function summarize(files, inventory, settings, available) {
+  const report = audit(inventory, files, available);
   const events = settings.flatMap(setting => Object.entries(setting?.hooks ?? {})
     .filter(([, handlers]) => Array.isArray(handlers) && handlers.length)
     .map(([event]) => event));
@@ -49,11 +38,13 @@ function summarize(options, inventory, settings, available) {
     documents: report.files.length,
     findings: report.findings.map(({ ref, status, line }) => ({ ref, status, line })),
     duplicates: inventory.duplicates,
+    duplicateHooks: duplicateHooks(settings, inventory.plugins),
   };
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available }) {
+export function compare({ home, project, available, runtime, memory = [] }) {
+  const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
   const claude = { home, project, agent: 'claude' };
@@ -66,23 +57,47 @@ export function compare({ home, project, available }) {
   const flags = Object.assign(Object.create(null), ...configs.map(config => config?.enabledPlugins));
   const states = codexStates(user.readText(join(home, '.codex', 'config.toml')));
   const installed = new Map(inventory.plugins.map(plugin => [plugin.id, plugin]));
-  const ids = new Set([...installed.keys(), ...Object.keys(flags), ...states.keys()]);
+  const ids = new Set([...installed.keys(), ...Object.keys(flags), ...states.keys(), ...listed.keys()]);
+  const cache = new Map();
   const plugins = Object.fromEntries([...ids].sort().map(id => {
     const plugin = installed.get(id);
-    const candidates = states.get(id) ? cachedVersions(user, home, id) : [];
+    const actual = listed.get(id);
+    const runtimeState = !runtime ? 'unknown' : actual ? state(actual.enabled) : 'unlisted';
+    const entries = (actual?.enabled ?? states.get(id)) ? cacheEntries(home, id) : [];
+    cache.set(id, entries);
+    const candidates = [...new Set(entries.map(entry => entry.version))].sort();
+    const versions = runtime ? (actual?.enabled && actual.version ? [actual.version] : []) : candidates;
     return [id, {
       claude: { state: state(flags[id]), version: plugin?.version || null, hasHooks: plugin?.hasHooks ?? null },
-      codex: { state: state(states.get(id)), candidates },
-      stateMismatch: state(flags[id]) !== state(states.get(id)),
-      versionMismatch: flags[id] === true && plugin?.version && candidates.length ? !candidates.includes(plugin.version) : null,
+      codex: { state: state(states.get(id)), candidates, runtimeState, runtime: actual ?? null,
+        cacheMismatch: actual?.enabled && actual.version ? !candidates.includes(actual.version) : null },
+      stateMismatch: runtimeState === 'unlisted' ? null : state(flags[id]) !== state(actual?.enabled ?? states.get(id)),
+      versionMismatch: flags[id] === true && plugin?.version && versions.length ? !versions.includes(plugin.version) : null,
     }];
   }));
   const hooks = [user.readJson(join(home, '.codex', 'hooks.json'))];
   if (local) hooks.push(local.readJson(join(project, '.codex', 'hooks.json')));
-  const a = summarize(claude, inventory, configs, []);
-  const b = summarize(codex, detect(codex), hooks, available);
+  const docs = discoverFiles(claude);
+  const policies = discoverFiles(codex);
+  const codexInventory = detect(codex);
+  const overrides = Object.assign(Object.create(null), ...configs.map(config => config?.skillOverrides));
+  const a = summarize(docs, inventory, configs, []);
+  a.disabledSkills = Object.keys(overrides).filter(name => overrides[name] === 'off' && /^[\w:-]+$/.test(name)).sort();
+  Object.assign(a, duplicates(inventory.plugins.filter(plugin => plugin.enabled).map(plugin => plugin.id), inventory.items));
+  // 原引用仍列為停用或缺少，另列可人工核准的替代人選。
+  const b = summarize(policies, codexInventory, hooks, available);
+  const auditor = inventory.items.some(item => item.enabled && item.type === 'agent' && item.name === 'readonly-auditor');
+  for (const [report, present] of [[a, auditor], [b, available?.includes('readonly-auditor')]]) {
+    report.reviewAlternatives = present ? [...new Set(report.findings.map(item => item.ref))]
+      .filter(ref => ['code-review', 'security-review'].includes(ref))
+      .map(review => ({ review, provider: 'readonly-auditor', requiresApproval: true })) : [];
+  }
+  const enabled = runtime ? [...listed.keys()].filter(id => listed.get(id).enabled) : [...states.keys()].filter(id => states.get(id));
+  Object.assign(b, duplicates(enabled, [...codexInventory.items, ...codexCopies(home, cache, listed)]));
+  b.pluginSource = runtime ? 'installed' : 'config';
   return {
     plugins, claude: a, codex: b,
+    overlap: ruleOverlap(home, project, memory, [...docs, ...policies]),
     hookDifferences: {
       claudeOnly: a.hooks.filter(event => !b.hooks.includes(event)),
       codexOnly: b.hooks.filter(event => !a.hooks.includes(event)),

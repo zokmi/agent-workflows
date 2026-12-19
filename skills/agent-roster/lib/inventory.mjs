@@ -1,4 +1,5 @@
 // @ts-check
+import { createHash } from 'node:crypto';
 import { basename, join, resolve } from 'node:path';
 import { createReader, userEntries } from './fs-guard.mjs';
 import { agentName, inspect } from './marker.mjs';
@@ -51,7 +52,7 @@ function samePath(a, b) {
  * @param {string} [prefix] 插件名稱前綴
  * @returns {Item[]}
  */
-function scanSkills(reader, dir, source, enabled, prefix, single = false) {
+export function scanSkills(reader, dir, source, enabled, prefix, single = false) {
   const dirs = single || reader.kind(join(dir, 'SKILL.md')) === 'file'
     ? [dir]
     : reader.list(dir).map((name) => join(dir, name)).filter((path) => reader.kind(path) === 'dir');
@@ -60,7 +61,9 @@ function scanSkills(reader, dir, source, enabled, prefix, single = false) {
     const text = reader.readText(path);
     if (text === undefined) return [];
     const name = field(text, 'name') || basename(skillDir);
-    return [{ type: /** @type {const} */ ('skill'), name: prefix ? `${prefix}:${name}` : name, source, path, description: field(text, 'description'), enabled }];
+    const item = { type: /** @type {const} */ ('skill'), name: prefix ? `${prefix}:${name}` : name, source, path, description: field(text, 'description'), enabled };
+    Object.defineProperty(item, 'contentHash', { value: createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex') });
+    return [item];
   });
 }
 
@@ -132,6 +135,7 @@ export function detect({ home, project, agent = 'claude' }) {
     ...(project && projectReader ? [projectReader.readJson(join(project, '.claude', 'settings.json')), projectReader.readJson(join(project, '.claude', 'settings.local.json'))] : [])];
   /** @type {Record<string, boolean>} */
   const enabledMap = Object.assign(Object.create(null), ...settings.map((json) => json?.enabledPlugins ?? {}));
+  const overrides = Object.assign(Object.create(null), ...settings.map(json => json?.skillOverrides));
   const installed = user.readJson(join(claude, 'plugins', 'installed_plugins.json'))?.plugins ?? {};
 
   for (const [id, entries] of Object.entries(installed)) {
@@ -161,6 +165,9 @@ export function detect({ home, project, agent = 'claude' }) {
     items.push(...scanSkills(projectReader, join(project, '.claude', 'skills'), 'project', true));
     items.push(...scanFiles(projectReader, join(project, '.claude', 'agents'), 'agent', 'project', true));
     items.push(...scanFiles(projectReader, join(project, '.claude', 'commands'), 'command', 'project', true));
+  }
+  for (const item of items) {
+    if (item.type === 'skill' && overrides[item.name] === 'off') item.enabled = false;
   }
   return summarizeInventory(plugins, items);
 }
