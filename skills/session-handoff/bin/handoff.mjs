@@ -1,3 +1,4 @@
+import { batch } from './batch.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { renameSync, unlinkSync } from 'node:fs';
@@ -9,6 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 /** 在目前工作樹管理一份現行交接及多份歷史封存。 */
 function main(op) {
+  if (op === 'classify' || op === 'migrate') {
+    const { values } = parseArgs({ args: process.argv.slice(3), options: {
+      base: { type: 'string' },
+      ...(op === 'migrate' ? { 'dry-run': { type: 'boolean' }, apply: { type: 'string' } } : {}),
+    } });
+    return console.log(JSON.stringify(batch(values, op)));
+  }
   const { values } = parseArgs({ args: process.argv.slice(3), options: {
     ...(['import', 'archive'].includes(op) ? { 'dry-run': { type: 'boolean' } } : {}),
     ...(op === 'import' ? { branch: { type: 'string' } } : {}),

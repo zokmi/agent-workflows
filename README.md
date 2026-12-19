@@ -140,6 +140,15 @@ node scripts/sync.mjs --branch main
 
 `review-gate-hooks` 把 [首次提交與交付審查](AGENTS.md#首次提交與交付審查) 落實成 Claude Code 的 PreToolUse 閘門，以使用者範圍安裝，對所有專案生效。先依 [切換步驟](docs/migration.md#review-gate-hooks-正式環境切換) 核對並備份設定，執行 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`，再移除全域同名舊 hook 並開新會話。更新時執行 `claude plugin update review-gate-hooks@zokmi-workflows --scope user`。 [觸發與放行條件](docs/claude-hooks.md#review-gate-hooks-行為)
 
+## 兩端共用的維護工具
+
+| 用途 | 技能及入口 |
+| --- | --- |
+| 分類分支記憶、預覽及備份封存 | [session-handoff](skills/session-handoff/SKILL.md) 的 classify、migrate |
+| 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session |
+| 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
+| 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
+
 ## 驗證與發布
 
 ```sh

@@ -14,8 +14,12 @@ function validName(name) {
 }
 
 /** 依本輪明確提供的能力及授權逐項安排，保留每項原始審查名稱。 */
-export function reviewPlan(reviews, file) {
-  const { available, equivalents = {} } = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+export function reviewPlan(reviews, file, session, allowed = new Set()) {
+  const raw = readFileSync(session === '-' ? 0 : session || file, 'utf8').replace(/^\uFEFF/, '');
+  const { available, equivalents = {} } = session ? {
+    available: raw.split(/[\r\n,]+/).map(value => value.trim().replace(/^\//, '')).filter(Boolean),
+    equivalents: Object.fromEntries([...allowed].map(review => [review, 'readonly-auditor'])),
+  } : JSON.parse(raw);
   if (!Array.isArray(available) || !available.every(validName) || !equivalents ||
       typeof equivalents !== 'object' || Array.isArray(equivalents)) throw new Error('能力清單錯誤');
   for (const [review, provider] of Object.entries(equivalents)) {

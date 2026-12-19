@@ -45,7 +45,7 @@ function summarize(files, inventory, settings, available) {
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available, runtime, memory = [] }) {
+export function compare({ home, project, available, runtime, versions, memory = [] }) {
   const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
@@ -106,9 +106,41 @@ export function compare({ home, project, available, runtime, memory = [] }) {
   });
   return {
     plugins, claude: a, codex: b, overlap, memoryFindings,
+    ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),
     hookDifferences: {
       claudeOnly: a.hooks.filter(event => !b.hooks.includes(event)),
       codexOnly: b.hooks.filter(event => !a.hooks.includes(event)),
     },
   };
+}
+
+/** 對照已核實的發布和會話版本，保留安裝證據與啟用狀態的差異。 */
+function health(plugins, versions, runtime, claudePlugins) {
+  const error = new Error('版本證據格式錯誤');
+  if (!versions || typeof versions !== 'object' || Array.isArray(versions)) throw error;
+  return Object.fromEntries(Object.entries(versions).map(([id, evidence]) => {
+    if (!/^[\w-]+@[\w-]+$/.test(id) || !evidence?.released ||
+        Object.entries(evidence).some(([key, value]) => !['released', 'claude', 'codex'].includes(key) ||
+          typeof value !== 'string' || !/^v?\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(value))) throw error;
+    const released = evidence.released.replace(/^v/, '');
+    const result = { released };
+    for (const agent of ['claude', 'codex']) {
+      const info = plugins[id]?.[agent];
+      const claude = agent === 'claude';
+      const installed = (claude ? info?.version : info?.runtime?.version)?.replace(/^v/, '') ?? null;
+      const state = (claude || !runtime ? info?.state : info?.runtimeState) ?? 'unknown';
+      const loaded = evidence[agent]?.replace(/^v/, '') ?? null;
+      const issues = [];
+      if (state !== 'enabled') issues.push(state);
+      if (!installed) {
+        if (claude ? claudePlugins.has(id) : info?.runtime) issues.push('version-unknown');
+        else issues.push(!claude && !runtime ? 'installation-unknown' : 'unlisted');
+      } else if (installed !== released) issues.push('version');
+      if (info?.cacheMismatch) issues.push('cache');
+      if (!loaded) issues.push('session-unknown');
+      else if ((installed && loaded !== installed) || state === 'disabled') issues.push('restart');
+      result[agent] = { installed, state, loaded, issues: [...new Set(issues)] };
+    }
+    return [id, result];
+  }));
 }

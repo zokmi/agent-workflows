@@ -110,3 +110,13 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 - `duplicateHooks` 核對同事件、matcher、類型、命令、args、條件及執行選項，含 Claude 已啟用插件預設 hooks/hooks.json 和內嵌宣告。`similarHooks` 另列可能相同的寫法，辨識簡單工具清單排序、引號、參數分隔、Windows 磁碟路徑及插件的 `${CLAUDE_PLUGIN_ROOT}/` 前綴。不執行命令或展開其他變數。複雜 Shell 或正規表示式須人工確認，不據此自動移除。
 - `memoryFindings` 僅對指定的 `--memory` 檢查工具、技能或子代理語境下的反引號名稱、反引號內的 `$技能`／`/插件:技能` 及兩端 plugins/cache 版本路徑。依 `memory`（參數序號自 1 起）、`line`、`agent` 定位，不輸出引用或讀取所指路徑。disabled 表示停用，outdated 表示版本不同，unlisted 表示安裝快照未列出，missing 表示非空 Codex 可用清單與盤點皆未找到，unknown 表示證據不足。以完整 `--available` 和 `--codex-plugins` 複核，歷史敘述須人工確認。
 - `overlap` 對兩端指令及技能文件去重後，計算跨文件重複長行。僅依授權重複指定 `--memory` 加入家目錄或專案內的本機 Markdown，不主動掃描記憶庫。去除首尾及合併空白，略過標題、註解開頭、程式碼圍欄與不足 20 字元的行。duplicateRuleLines、memoryRuleLines、duplicateMemoryLines 分別是文件間、記憶與文件間、記憶間的相同行數。語意重疊或相反規則仍須人工核對。
+
+## 插件版本健檢
+
+兩端均可在 compare 加 `--versions <可信任的 JSON 檔>`，並傳入 `--codex-plugins` 的 CLI 安裝快照。以完整插件 ID 為鍵。released 填已核實的正式版，claude、codex 只填各自本次會話實際載入的版本，無法確認就省略。不可把快取或設定當成會話證據。
+
+```json
+{"agent-workflows@zokmi-workflows":{"released":"v0.2.18","codex":"0.2.18"}}
+```
+
+逐端核對 health 的 installed、state、loaded 和 issues。version 表示安裝與發布不符，disabled 表示停用，cache 表示 Codex 安裝與快取不符，restart 表示會話與安裝或啟用狀態不符。unknown、unlisted、installation-unknown、version-unknown、session-unknown 均須補證據。多來源插件分開查，重新開啟會話後再核對。
