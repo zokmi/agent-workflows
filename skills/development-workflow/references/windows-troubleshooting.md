@@ -87,6 +87,8 @@ Get-NetTCPConnection -State Listen -LocalPort $port |
 
 回到失敗時的工作目錄核對 `dotnet --version`、`dotnet --list-sdks`、global.json 與還原結果。針對提交閘門另核對索引快照內的專案檔、.editorconfig 與 NuGet 來源。不可直接輸出 NuGet 設定或憑證。先辨別工具無法完成與工具完成但缺少預期診斷，不憑單一退出碼推論根因。
 
+只有已允許還原的隔離快照在 style 結束碼 4 時會保留第一次錯誤，於原 120 秒預算內執行一次 `dotnet restore --disable-parallel`，成功才以 `--no-restore` 和新報告目錄重驗。一般工作目錄不觸發此流程，還原失敗不得列為已驗。
+
 **複驗**　保留第一次結果，在同一提交、相同 SDK 和受控還原條件重跑失敗案例。若預期 IDE0007，確認確實取得該診斷，並核對原始工作目錄未被測試寫入。只在重跑時通過就標明「重跑通過，原因未確認」，不得略過斷言。
 
 ## 交付紀錄

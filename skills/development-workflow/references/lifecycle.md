@@ -1,6 +1,6 @@
 # 工作樹與發布檢查
 
-兩端在目標倉庫執行 Node.js 20 以上版本，將以下檔名換成技能目錄下的實際路徑。工具不自動提交、刪除、合併、推送或改動遠端。結束碼 0 代表所列條件符合，1 表示有阻擋，2 表示資料或執行錯誤。
+兩端在目標倉庫執行 Node.js 20 以上版本，將以下檔名換成技能目錄下的實際路徑。預設唯讀。只有 ci-watch 明確指定重試時會向 GitHub 送出重跑請求。結束碼 0 代表所列條件符合，1 表示有阻擋，2 表示資料或執行錯誤。
 
 ## 獨立工作樹
 
@@ -20,3 +20,9 @@
 | published | 標籤指向 main，七項驗證及 release 均成功 | 核對正式 Release、下載兩種封裝並比對 SHA256SUMS.txt，再更新插件及驗證會話 |
 
 每次合併後重新 fetch。僅前兩階段傳入 PR 編號。確認 run 確屬該 PR 和目前基準、分支保護與必要審查皆符合；來源或基準變動就重驗。工具核對指定 run，不彙整其他 workflow。失敗先看日誌，確認可重試才重跑，保留 runner 架構。省略編號時可從標準輸入提供可信任快照，欄位同 `gh run view --json workflowName,headSha,headBranch,status,conclusion,event,jobs`，PR 階段另在 pr 欄位附 `gh pr view --json number,baseRefName,baseRefOid,headRefName,headRefOid,isCrossRepository,state`，並在頂層附 Actions run API 的 `pull_requests` 原始關聯。編號、來源提交或當時的基準分支及 SHA 不符，或缺少關聯，均以 `run-pr` 阻擋。離線快照不能證明遠端目前狀態。
+
+### macOS ARM64 排隊與重試
+
+在 zokmi/agent-workflows 執行 `node bin/ci-watch.mjs <run編號> <該次完整head SHA>`。預設只查一次。加 `--wait` 每 30 秒查詢一次，最多約一小時。等待中不取消、不改 runner。經使用者授權重試才加 `--retry-capacity`。若僅 macos-latest 被取消、沒有取得 runner、沒有執行步驟、GitHub 同時註明未取得 hosted runner 和 ARM64 容量不足，且其他必要工作成功，才重跑失敗工作。最多到第 3 輪，含先前手動重跑。除 PR 與 main push 外，重跑可能連帶正式發布，須確認已有發布授權並另加 `--allow-release`，否則回傳 inspect。
+
+只有 success 回傳 0，仍須用 release-check 核對該階段。waiting、submitted、capacity、timeout、changed 和 inspect 回傳 1，分別代表進行中、已送重跑、確認容量受限、等待到期、輪次變更及須查日誌。查詢錯誤回傳 2。未提供容量證據、實際步驟失敗或手動取消均不可當成容量重試。

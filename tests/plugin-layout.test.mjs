@@ -97,3 +97,16 @@ test('Claude Code 與 Codex 都能從技能入口及 Windows 指引找到同包�
     assert.match(sections[index], /^\*\*複驗\*\*/m, symptom);
   }
 });
+
+test('Claude 只匯入共用政策，開發流程委派審查與收尾細節給同包入口', async () => {
+  const [claude, workflow, review, lifecycle] = await Promise.all(['CLAUDE.md',
+    'skills/development-workflow/SKILL.md','skills/delivery-review/SKILL.md',
+    'skills/development-workflow/references/lifecycle.md'].map(path => readFile(new URL(path, root), 'utf8')));
+  assert.equal(claude.trim(), '@AGENTS.md');
+  assert.ok(workflow.includes('../delivery-review/SKILL.md'));
+  assert.ok(workflow.includes('references/lifecycle.md'));
+  assert.doesNotMatch(workflow, /## 審查能力的替代/);
+  for (const rule of ['coding-style check', '等效', '獨立', '待審', '首次提交']) assert.ok(review.includes(rule), rule);
+  assert.ok(lifecycle.includes('worktree.md'));
+  assert.ok(lifecycle.includes('ci-watch.mjs'));
+});

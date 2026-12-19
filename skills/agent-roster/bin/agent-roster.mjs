@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertSafeDestination, installAgent } from '../lib/install.mjs';
+import { report } from '../lib/report.mjs';
 import { compare } from '../lib/compare.mjs';
 import { detect } from '../lib/inventory.mjs';
 import { agentName, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
@@ -18,6 +19,7 @@ const usage = `用法：
   agent-roster install <候選檔> <目的地> [--overwrite]
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
+  agent-roster report <報告或 -> [--before <舊報告>] [--format json|markdown]
   agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--codex-plugins <JSON>] [--memory <Markdown>…] [--versions <JSON>]
   agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
@@ -121,6 +123,10 @@ function run(argv) {
   }
   if (command === 'inspect' && args.length > 0) {
     console.log(JSON.stringify(args.map(describe), null, 2));
+    return 0;
+  }
+  if (command === 'report') {
+    console.log(report(args));
     return 0;
   }
   if (command === 'compare') {
