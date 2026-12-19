@@ -1,4 +1,5 @@
 // @ts-check
+import { nameIndex } from './names.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, join, parse, resolve, sep } from 'node:path';
 import { createReader, userEntries } from './fs-guard.mjs';
@@ -10,7 +11,8 @@ import { isRemotePath, isWithin, pathKey, realRoot, safeRealPath } from './paths
 /**
  * @typedef {object} Reference
  * @property {string} ref 文件中引用的名稱
- * @property {'ok' | 'builtin' | 'disabled' | 'missing'} status ok＝已安裝且啟用；builtin＝由執行環境提供；disabled＝只存在於停用的插件；missing＝找不到
+ * @property {'ok' | 'builtin' | 'disabled' | 'missing' | 'ambiguous'} status ok＝已安裝且啟用；builtin＝由執行環境提供；disabled＝只存在於停用的插件；missing＝找不到
+ * @property {string[]} [candidates] 發生歧義時的完整名稱
  * @property {string[]} resolved 對應到的項目名稱或插件 ID
  * @property {string} file 引用所在檔案
  * @property {number} line 行號（從 1 起算）
@@ -126,7 +128,7 @@ export function pluginSkillDocs(inventory) {
   return [...files.values()];
 }
 
-const tokenPattern = /`\/?([a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)?)`/g;
+const tokenPattern = /`[$/]?([\w][\w-]*(?::[\w][\w-]*)?)`/g;
 const contextPattern = /叫用|技能|子代理|插件|派|skill|agent|plugin/i;
 
 /**
@@ -142,11 +144,13 @@ export function extractReferences(text, known, plugins = new Set()) {
   const refs = [];
   text.split(/\r?\n/).forEach((content, index) => {
     const context = contextPattern.test(content);
-    for (const [, token] of content.matchAll(tokenPattern)) {
+    for (const [literal, token] of content.matchAll(tokenPattern)) {
       const colon = token.includes(':');
+      const prefixed = literal[1] === '$' || literal[1] === '/';
+      if (literal[1] === '$' && /^env:/i.test(token)) continue;
       const accepted = context
         ? colon || token.includes('-') || known.has(token)
-        : (colon && plugins.has(token.split(':')[0])) || (token.includes('-') && known.has(token));
+        : (colon && plugins.has(token.split(':')[0])) || ((prefixed || token.includes('-')) && known.has(token));
       if (accepted) {
         refs.push({ ref: token, line: index + 1, text: content.trim() });
       }
@@ -164,21 +168,7 @@ export function extractReferences(text, known, plugins = new Set()) {
  *   不列入 findings、summary 與 unusedPlugins
  */
 export function audit(inventory, files, available = [], pluginFiles = []) {
-  const builtins = new Set(available);
-  /** @type {Map<string, { name: string, enabled: boolean }[]>} */
-  const byName = new Map();
-  /** 登記名稱與別名。 @param {string} key @param {{ name: string, enabled: boolean }} value */
-  const add = (key, value) => byName.set(key, [...(byName.get(key) ?? []), value]);
-  for (const item of inventory.items) {
-    add(item.name, item);
-    const short = item.name.split(':').pop();
-    if (short && short !== item.name) add(short, item);
-  }
-  for (const plugin of inventory.plugins) {
-    add(plugin.name, { name: plugin.id, enabled: plugin.enabled });
-    add(plugin.id.replace('@', ':'), { name: plugin.id, enabled: plugin.enabled });
-  }
-  const known = new Set([...byName.keys(), ...builtins]);
+  const { known, resolve: resolveName } = nameIndex(inventory, available);
   const pluginNames = new Set(inventory.plugins.map((plugin) => plugin.name));
 
   /**
@@ -190,17 +180,12 @@ export function audit(inventory, files, available = [], pluginFiles = []) {
     const text = readText(file);
     if (text === undefined) return [];
     return extractReferences(text, known, pluginNames).map(({ ref, line, text: content }) => {
-      const matches = byName.get(ref) ?? [];
-      const enabled = matches.filter((match) => match.enabled);
-      /** @type {Reference['status']} */
-      let status = 'missing';
-      if (enabled.length) status = 'ok';
-      else if (builtins.has(ref)) status = 'builtin';
-      else if (matches.length) status = 'disabled';
-      return { ref, status, resolved: (enabled.length ? enabled : matches).map((match) => match.name), file, line, text: content };
+      return { ref, ...resolveName(ref), file, line, text: content };
     });
   });
   const references = collect(files);
+  const statuses = ['ok', 'builtin', 'disabled', 'missing'];
+  if (references.some(ref => ref.status === 'ambiguous')) statuses.push('ambiguous');
   // 插件技能內的引用只證明項目已接上工作流；插件副本不能直接修改，不回報其中的失效引用。
   const usage = [...references, ...collect(pluginFiles)];
 
@@ -230,10 +215,10 @@ export function audit(inventory, files, available = [], pluginFiles = []) {
   return {
     files,
     pluginFiles,
-    findings: references.filter((ref) => ref.status === 'missing' || ref.status === 'disabled'),
+    findings: references.filter((ref) => ['missing','disabled','ambiguous'].includes(ref.status)),
     unused,
     unusedPlugins,
     duplicates: inventory.duplicates,
-    summary: Object.fromEntries(['ok', 'builtin', 'disabled', 'missing'].map((status) => [status, references.filter((ref) => ref.status === status).length])),
+    summary: Object.fromEntries(statuses.map((status) => [status, references.filter((ref) => ref.status === status).length])),
   };
 }

@@ -248,3 +248,32 @@ test('CLI 依 agent 分開健檢，掃描 Codex 指令與使用者及專案技�
   assert.equal(claude.status, 0, claude.stderr);
   assert.deepEqual(JSON.parse(claude.stdout).findings.map((item) => item.ref).sort(), ['codex-only', 'project-codex']);
 });
+
+test('唯一短名支援兩端前綴、精確全名及停用項目，衝突不算已接上', t => {
+  const home = mkdtempSync(join(tmpdir(),'unique-'));
+  t.after(() => rmSync(home,{recursive:true,force:true}));
+  const file = join(home,'AGENTS.md');
+  put(file,'技能 `$delivery-review` `/one:delivery-review` `two:delivery-review` `other:delivery-review`');
+  const inventory = detect({home});
+  const one = audit(inventory,[file],['one:delivery-review','one:delivery-review']);
+  assert.equal(one.summary.builtin,2);
+  const both = audit(inventory,[file],['two:delivery-review','one:delivery-review']);
+  assert.equal(both.summary.builtin,2);
+  assert.equal(both.summary.ambiguous,1);
+  assert.equal(both.findings[0].status,'ambiguous');
+  assert.deepEqual(both.findings[0].resolved,[]);
+  assert.deepEqual(both.findings[0].candidates,['one:delivery-review','two:delivery-review']);
+  assert.equal(both.findings[1].status,'missing');
+  const local = join(home,'.claude/skills/delivery-review/SKILL.md');
+  put(local,'---\nname: delivery-review\n---');
+  const mixed = audit(detect({home}),[file],['one:delivery-review']);
+  assert.equal(mixed.findings[0].status,'ambiguous');
+  assert.ok(mixed.unused.some(item => item.name === 'delivery-review'));
+});
+
+test('不將一般路徑或變數當成技能，保留已知前綴與明示技能', () => {
+  const text = '切換至 `/tmp` 或 `/private`，讀 `$HOME`、`$env:GH_TOKEN` 與 `$PATH`\n' +
+    '技能 `$missing-skill` 位於 `/tmp`，參考 `$env:USER`\n執行 `$p:run` 或 `/test`';
+  assert.deepEqual(extractReferences(text,new Set(['p:run','test'])).map(row => row.ref),
+    ['missing-skill','p:run','test']);
+});

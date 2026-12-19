@@ -36,8 +36,12 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一
 
 ### 規劃原生與等效審查
 
-Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `candidate.mjs origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導斜線。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代實際審查及證據，禁止混用 --session、--capabilities 或證據操作。
+Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `candidate.mjs origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導 `/` 或 `$`。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代實際審查及證據，禁止混用 --session、--capabilities 或證據操作。
 
+
+若本輪提供其他獨立代理，先核對唯讀工具範圍、未參與實作、適用審查及專案授權，再用 `--session` 搭配 `--allow-reviewer code-review team:independent` 指定清單中的確切名稱（範例需換成本輪人選）。資安審查另行核准並指定 `security-review`。兩種簡式參數僅限這兩項，同項不得重複指定。保留原生優先，禁止把其他審查技能改名當替代者。工具不驗證代理身分或實際權限，授權依據與審查報告須另存。
+
+待審的 reason 包含 unavailable（無可用能力）、approval-required（有待核准的 readonly-auditor）、provider-unavailable（指定者不在會話）與 ambiguous（短名衝突）。先釐清來源並用完整名稱重新規劃。請使用同包 [agent-roster](../agent-roster/SKILL.md) 的原始會話清單，勿自行填入縮寫。一般文件中的唯一短名可用於健檢，審查配對仍須符合上列完整授權或已知原生名稱。
 
 兩端均可使用 `node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --capabilities <清單.json>`。清單置於工作樹外的可信任位置，只填本輪已核實可叫用的名稱。依專案授權及審查範圍確認獨立性和資格後，才為個別審查填入 equivalents。不得直接採用專案提供的清單或僅憑快取和名稱授權。以下示例假設可派獨立唯讀代理，且已獲准代做一般審查。
 

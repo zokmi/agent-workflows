@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-const kinds = ['missing','disabled','disabledSkills','duplicates','duplicatePlugins','identicalSkills','duplicateHooks','similarHooks',
+const kinds = ['missing','ambiguous','disabled','disabledSkills','duplicates','duplicatePlugins','identicalSkills','duplicateHooks','similarHooks',
   'hookOnly','stateMismatch','versionMismatch','cacheMismatch','memory','health',
   'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines'];
 

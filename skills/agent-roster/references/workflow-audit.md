@@ -8,12 +8,16 @@
 
 | 欄位 | 意義 |
 | --- | --- |
-| `findings` | 狀態為 `missing`（找不到）或 `disabled`（只存在於停用的插件）的引用，附檔案、行號與原文 |
+| `findings` | 狀態為 `missing`（找不到）或 `disabled`（只有停用項目）或 `ambiguous`（短名有多個候選）的引用，附檔案、行號與原文 |
 | `unused` | 使用者或專案層級的技能、子代理，沒有被自身定義檔以外的工作流文件或已啟用插件的技能引用 |
 | `pluginFiles` | Claude Code 模式讀取的已啟用插件技能說明檔（`SKILL.md` 與 `references/*.md`）。其中的引用只用來判定 `unused`，不列入 `findings`、`summary` 與 `unusedPlugins`；插件副本不能直接修改，失效引用要回插件原始 repo 修正 |
 | `unusedPlugins` | 已啟用、提供技能或子代理，卻沒有任何項目被引用的插件；只提供 hooks、LSP 或 MCP 的插件不列入 |
 | `duplicates` | 同類型同名的項目出現在多個來源，例如使用者與專案層級都有同名子代理 |
 | `summary` | 各狀態的引用數；`builtin` 代表由執行環境提供、磁碟上沒有定義檔 |
+
+## 唯一短名與同名衝突
+
+兩端用 `audit --agent claude` 或 `audit --agent codex` 搭配該端的 `--available`。直接傳入完整名稱，勿另造短名。工作流的 `delivery-review` 可以匹配唯一的 `agent-workflows:delivery-review`。完整名稱只查指定來源。相同完整名稱重複出現只計一次，多個不同的有效名稱共用短名時以 `ambiguous` 列入 findings，候選完整名稱見 candidates。這些候選不計為已引用。只有停用項目時仍列 disabled。若本輪明示清單提供同名能力，文件與記憶均視為本輪可用，compare 仍在 disabledSkills 列出設定，供核對下次啟動的差異。沒有技能語境時，帶 `$` 或 `/` 的名稱須已知或符合已知插件前綴，略過 PowerShell 的 `$env:` 變數。同名多 marketplace 的安裝問題另看 duplicatePlugins。
 
 ## 判讀與建議修正
 

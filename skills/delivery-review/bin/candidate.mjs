@@ -1,3 +1,4 @@
+import { auditorReviews } from '../../agent-roster/lib/review-routes.mjs';
 import { reviewPlan } from './capabilities.mjs';
 import { options, record, snapshot, verified } from './evidence.mjs';
 
@@ -7,7 +8,7 @@ try {
   let expected;
   let capabilities;
   let session;
-  const allowed = new Set();
+  const allowed = new Map();
   let verify = false;
   let proofs;
   while (args.length) {
@@ -21,10 +22,13 @@ try {
     } else if (arg === '--session' && !session) {
       session = args.shift();
       if (!session || (session !== '-' && session.startsWith('-'))) throw new Error('缺少會話清單');
-    } else if (arg === '--allow-auditor') {
+    } else if (arg === '--allow-auditor' || arg === '--allow-reviewer') {
       const review = args.shift();
-      if (!['code-review', 'security-review'].includes(review)) throw new Error('替代範圍錯誤');
-      allowed.add(review);
+      const provider = arg === '--allow-auditor' ? 'readonly-auditor' : args.shift();
+      if (!auditorReviews.includes(review) || allowed.has(review) || !provider || provider.startsWith('-')) {
+        throw new Error('替代範圍錯誤');
+      }
+      allowed.set(review, provider);
     } else if (arg === '--record' && expected && !verify) {
       proofs = args.splice(0);
     } else if (arg === '--verify' && !verify) verify = true;

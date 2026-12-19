@@ -50,12 +50,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.20
+git switch --detach v0.2.21
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.20` 是指定版本的示例，包含全部十個技能。此版改善 .NET 格式檢查重試與共用審查流程，新增 macOS ARM64 CI 容量追蹤、健檢報告差異比對及雙端會話驗證。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.21` 是指定版本的示例，包含全部十個技能。此版支援 Claude Code 與 Codex 分別盤點會話審查能力、逐項指定已授權的等效審查者，並辨識唯一技能短名與同名衝突。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
@@ -145,10 +145,11 @@ node scripts/sync.mjs --branch main
 | 用途 | 技能及入口 |
 | --- | --- |
 | 分類分支記憶、預覽及備份封存 | [session-handoff](skills/session-handoff/SKILL.md) 的 classify、migrate |
-| 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session |
+| 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session、--allow-reviewer |
 | 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
 | 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
 | 追蹤 macOS ARM64 排隊與容量取消 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 ci-watch.mjs，預設唯讀 |
+| 比對兩端審查能力、唯一短名與歧義 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --claude-available 和 --available |
 | 比較兩次健檢並輸出 JSON 或 Markdown | [agent-roster](skills/agent-roster/SKILL.md) 的 report --before |
 
 ## 雙端會話驗證

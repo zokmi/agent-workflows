@@ -1,6 +1,6 @@
 {
   "name": "agent-workflows",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "author": { "name": "zokmi" },
   "license": "Apache-2.0",
   "description": "Shared development, review, and verification workflow."
