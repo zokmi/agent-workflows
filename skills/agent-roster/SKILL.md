@@ -107,5 +107,6 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 在任一端可執行 `codex plugin list --json | node "<本技能目錄>/bin/agent-roster.mjs" compare --codex-plugins -`。也可指定已取得的 UTF-8 JSON 檔，勿上傳原檔。無清單時 `pluginSource=config`，提供時為 `installed`，只採用 installed 中的名稱、來源名、版本及啟用狀態。此時 `runtime` 為 CLI 安裝快照，stateMismatch 優先用快照，已提供快照但缺列時 runtimeState 為 unlisted、stateMismatch 為 null，versionMismatch 改比兩端已啟用安裝版本，cacheMismatch 標示本機找不到對應版本。仍須用 --available 確認會話能力。
 
 - `duplicatePlugins` 列同端啟用的同名多來源，`disabledSkills` 列 Claude 合併後的 off 覆寫，detect 和 audit 也套用完全同名覆寫。`identicalSkills` 以 SKILL.md 去 BOM 和統一換行後的 SHA-256 比對，含 Codex 個人 .codex/skills 與安裝快照吻合的預設 skills 快取。腳本或資源可能不同，不能據此刪除。
-- `duplicateHooks` 核對同事件、matcher、類型及相同命令，含 Claude 已啟用插件預設 hooks/hooks.json 和內嵌宣告。不執行命令，未展開變數或自訂路徑。
+- `duplicateHooks` 核對同事件、matcher、類型、命令、args、條件及執行選項，含 Claude 已啟用插件預設 hooks/hooks.json 和內嵌宣告。`similarHooks` 另列可能相同的寫法，辨識簡單工具清單排序、引號、參數分隔、Windows 磁碟路徑及插件的 `${CLAUDE_PLUGIN_ROOT}/` 前綴。不執行命令或展開其他變數。複雜 Shell 或正規表示式須人工確認，不據此自動移除。
+- `memoryFindings` 僅對指定的 `--memory` 檢查工具、技能或子代理語境下的反引號名稱、反引號內的 `$技能`／`/插件:技能` 及兩端 plugins/cache 版本路徑。依 `memory`（參數序號自 1 起）、`line`、`agent` 定位，不輸出引用或讀取所指路徑。disabled 表示停用，outdated 表示版本不同，unlisted 表示安裝快照未列出，missing 表示非空 Codex 可用清單與盤點皆未找到，unknown 表示證據不足。以完整 `--available` 和 `--codex-plugins` 複核，歷史敘述須人工確認。
 - `overlap` 對兩端指令及技能文件去重後，計算跨文件重複長行。僅依授權重複指定 `--memory` 加入家目錄或專案內的本機 Markdown，不主動掃描記憶庫。去除首尾及合併空白，略過標題、註解開頭、程式碼圍欄與不足 20 字元的行。duplicateRuleLines、memoryRuleLines、duplicateMemoryLines 分別是文件間、記憶與文件間、記憶間的相同行數。語意重疊或相反規則仍須人工核對。
