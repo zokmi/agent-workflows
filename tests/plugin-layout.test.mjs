@@ -6,7 +6,7 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 
 test('兩端共用的審查技能入口與相對文件可從插件內解析', async () => {
-  for (const name of ['delivery-review', 'sql-migration-review', 'session-handoff', 'development-workflow']) {
+  for (const name of ['workflow-config', 'delivery-review', 'sql-migration-review', 'session-handoff', 'development-workflow']) {
     const entry = new URL(`skills/${name}/SKILL.md`, root);
     const text = (await readFile(entry, 'utf8')).replaceAll('\r\n', '\n');
     assert.ok(text.startsWith(`---\nname: ${name}\ndescription: `));
@@ -16,6 +16,12 @@ test('兩端共用的審查技能入口與相對文件可從插件內解析', as
       assert.ok((await stat(target)).isFile());
     }
   }
+});
+
+test('兩端直接安裝的共用規範與倉庫來源同步', async () => {
+  const [source, bundled] = await Promise.all(['AGENTS.md', 'skills/workflow-config/references/AGENTS.md']
+    .map(async path => (await readFile(new URL(path, root), 'utf8')).replaceAll('\r\n', '\n')));
+  assert.equal(bundled, source, '更新 AGENTS.md 時請同步 workflow-config 的規範副本');
 });
 
 test('Claude marketplace 的註冊項目指向同版插件 manifest', async () => {

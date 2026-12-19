@@ -44,6 +44,7 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
   assert.ok(releasedSkills.includes('delivery-review'));
   assert.ok(releasedSkills.includes('sql-migration-review'));
   assert.ok(releasedSkills.includes('session-handoff'));
+  assert.ok(releasedSkills.includes('workflow-config'));
   const destinations = ['.agents', '.claude'].flatMap(agent =>
     releasedSkills.map(name => join(root, agent, 'skills', name)));
   const preview = await install(root, '--preview');
@@ -64,6 +65,14 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
       }
     }
   }
+  // 從兩個實際安裝點呼叫同一份 CLI，在隔離家目錄互相核對。
+  const run = async (agent, ...args) => JSON.parse((await exec(process.execPath, [
+    join(root, agent, 'skills/workflow-config/bin/workflow-config.mjs'), ...args, '--home', root,
+  ])).stdout);
+  assert.deepEqual(await run('.agents', 'status'), await run('.claude', 'status'));
+  const { backup } = await run('.claude', 'sync');
+  assert.deepEqual(await run('.agents', 'compare'), await run('.claude', 'compare'));
+  await run('.agents', 'rollback', '--backup', backup);
   const rerun = await install(root);
   for (const destination of destinations) assert.ok(rerun.stdout.includes(`\tUnchanged\t${destination}`));
 });

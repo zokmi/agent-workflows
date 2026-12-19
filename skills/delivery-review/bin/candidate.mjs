@@ -1,9 +1,11 @@
+import { reviewPlan } from './capabilities.mjs';
 import { options, record, snapshot, verified } from './evidence.mjs';
 
 try {
   const [base, ...args] = process.argv.slice(2);
   const flags = new Set();
   let expected;
+  let capabilities;
   let verify = false;
   let proofs;
   while (args.length) {
@@ -11,6 +13,9 @@ try {
     if (arg === '--expect' && !expected) {
       expected = args.shift();
       if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error('指紋錯誤');
+    } else if (arg === '--capabilities' && !capabilities) {
+      capabilities = args.shift();
+      if (!capabilities || capabilities.startsWith('-')) throw new Error('缺少能力清單');
     } else if (arg === '--record' && expected && !verify) {
       proofs = args.splice(0);
     } else if (arg === '--verify' && !verify) verify = true;
@@ -18,12 +23,14 @@ try {
     else throw new Error('參數錯誤');
   }
   if (!base || base.startsWith('-')) throw new Error('缺少基準');
+  if (capabilities && (proofs || verify)) throw new Error('能力規劃與證據操作須分開');
   const result = snapshot(base, flags);
+  if (capabilities) result.plan = reviewPlan(result.reviews, capabilities);
   if ((expected && result.fingerprint !== expected) || (verify && !verified(process.cwd(), result))) {
     process.exitCode = 1;
   } else if (proofs) record(base, flags, result, proofs);
   console.log(JSON.stringify(result, null, 2));
 } catch {
-  console.error('無法固定候選或記錄證據。請檢查參數、證據清單、Git 分支、基準、衝突、檔案權限與差異大小。');
+  console.error('無法固定候選或記錄證據。請檢查參數、能力清單、證據清單、Git 分支、基準、衝突、檔案權限與差異大小。');
   process.exitCode = 2;
 }
