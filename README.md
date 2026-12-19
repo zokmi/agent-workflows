@@ -36,6 +36,10 @@ v0.2.16 的 `delivery-review` 與 Claude 選裝 Hook 共用[分支解析](skills
 
 在同一工作樹使用 [session-handoff](skills/session-handoff/SKILL.md) 的 `list`、`audit` 盤點交接，以 `import --branch <分支> --dry-run` 預覽人工整理的摘要，結案前用 `archive --dry-run` 核對封存。原始私人記憶由使用者保留。程式查詢與 Windows 驗收請參考 [CodeGraph 與 Graphify](skills/development-workflow/references/codegraph.md) 和 [Windows 操作指引](skills/development-workflow/references/windows.md)。
 
+### Windows 工作環境疑難排解
+
+v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-workflows:development-workflow`，直接安裝的 Claude Code 用 `/development-workflow`。例如「Git Bash 把容器路徑改成 Windows 路徑，請先唯讀排查」。[疑難排解指引](skills/development-workflow/references/windows-troubleshooting.md)列出七種症狀的檢查、處理及複驗方式。
+
 ## 安裝指定版本
 
 直接安裝需要 Node.js 24 或更新版本，同步 checkout 另需 Git。三平台共用同一組 Node.js 指令，使用內建模組即可執行。私人 repo 需先配置有讀取權的帳號。
@@ -44,12 +48,12 @@ v0.2.16 的 `delivery-review` 與 Claude 選裝 Hook 共用[分支解析](skills
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.16
+git switch --detach v0.2.17
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.16` 是指定版本的示例，包含全部十個技能。此版統一分支解析，擴充交接匯入與稽核，並補上 Graphify 和 Windows 操作指引。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.17` 是指定版本的示例，包含全部十個技能。此版新增 Claude Code 與 Codex 共用的 Windows 疑難排解指引。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。

@@ -73,3 +73,27 @@ test('開發流程可追溯到 Git 整合、推送、環境核對與交接步驟
   }
   assert.ok(entry.includes('../session-handoff/SKILL.md'));
 });
+
+test('Claude Code 與 Codex 都能從技能入口及 Windows 指引找到同包疑難排解', async () => {
+  const workflow = new URL('skills/development-workflow/', root);
+  const guide = new URL('references/windows-troubleshooting.md', workflow);
+  for (const name of ['SKILL.md', 'references/windows.md']) {
+    const source = new URL(name, workflow);
+    const text = await readFile(source, 'utf8');
+    const links = [...text.matchAll(/\]\(([^)]+\.md)\)/g)];
+    assert.ok(links.some(([, link]) => new URL(link, source).href === guide.href), name);
+  }
+  const text = await readFile(guide, 'utf8');
+  for (const [, link] of text.matchAll(/\]\(([^)]+\.md)\)/g)) {
+    const target = new URL(link, guide);
+    assert.ok(target.href.startsWith(new URL('skills/', root).href), link);
+    assert.ok((await stat(target)).isFile(), link);
+  }
+  const sections = text.split(/^## /m).filter(part => /^\d+\. /.test(part));
+  const checks = ['Get-Command', 'MSYS2_ARG_CONV_EXCL', 'UTF-8', 'Filename too long', 'junction', 'EADDRINUSE', 'dotnet format'];
+  assert.equal(sections.length, checks.length);
+  for (const [index, symptom] of checks.entries()) {
+    assert.ok(sections[index].includes(symptom), symptom);
+    assert.match(sections[index], /^\*\*複驗\*\*/m, symptom);
+  }
+});

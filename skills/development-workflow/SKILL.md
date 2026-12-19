@@ -1,6 +1,6 @@
 ---
 name: development-workflow
-description: 開發新需求、修正臭蟲或資安問題時使用，從工單與業務規則追溯到實作、測試、首次提交前審查、BDD 驗收與交付。
+description: 開發新需求、修正臭蟲、資安問題或排查 Windows 開發環境異常時使用，從工單與業務規則追溯到實作、測試、首次提交前審查、BDD 驗收與交付。
 ---
 
 # 開發工作流
@@ -14,6 +14,10 @@ description: 開發新需求、修正臭蟲或資安問題時使用，從工單�
 5. **首次提交前審查**。實作與測試完畢後叫用 [delivery-review](../delivery-review/SKILL.md)，先執行 `coding-style check` 並處理錯誤。涉及專案風格設定時，以 `coding-style sync --check` 核對產物。依技能固定候選、同輪啟動適用審查、彙整發現並複驗。涉及部署、migration、repair SQL 或其產生器時，加入 [sql-migration-review](../sql-migration-review/SKILL.md)，實作時即依驗證矩陣準備隔離測試。交付前再核對指紋與審查證據，缺項依下方替代方式處理。
 6. **驗收**。依 `bdd-skills:bdd-local-test` 固定候選、環境及本輪範圍。臭蟲／資安修正驗受影響情境，依風險擴大。瀏覽器先讀 [bdd-browser-testing.md](references/bdd-browser-testing.md)。資安修正執行適用的套件與機密掃描。缺整合時可用專案既有 Playwright CLI、授權的 API／測試 DB 或人工核對，按情境記錄預期、實際、候選與證據。列出未驗項，依 BDD 技能的閘門處理阻塞。
 7. **收尾**。提交與推送依 [Git 推送檢查](references/git-push.md) 逐項核對。整理分支記憶、交接或封存時叫用 session-handoff，移除工作樹前以 list、audit 核對現行及封存紀錄。用 `superpowers:verification-before-completion` 確認新鮮證據，依 `superpowers:finishing-a-development-branch` 和使用者授權整合。交付前確認最終候選的審查仍有效。要寫 Redmine 時先讀 [redmine-waf.md](references/redmine-waf.md) 及已安裝的工單規範／`redmine:redmine-issue-writing`；只依授權發布註記及附圖。有驗收回寫時，按驗收項逐項交付已驗、未驗及附件，依 `bdd-skills:bdd-issue-reply-audit` 核對已刊登的結果。缺寫入工具時提供可貼上的內容。
+
+## Windows 環境異常
+
+Claude Code 和 Codex 遇到 Shell、容器路徑、文字編碼、工作樹連結、服務埠或 SDK 診斷異常時，先按[Windows 疑難排解](references/windows-troubleshooting.md)選擇對應症狀。以無敏感資料的測試區分環境和功能問題，修正後重跑原失敗案例。只要求診斷時不變更設定。
 
 ## 子代理派工
 

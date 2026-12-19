@@ -2,6 +2,8 @@
 
 兩端先確認目前 Shell、工作樹與工具版本。Claude Code 可能在 Git Bash 執行，Codex 也可能在 PowerShell 執行。以實際環境選擇語法，先讀[環境與機密保護](environment-preflight.md)。
 
+已有失敗症狀時直接查[Windows 疑難排解](windows-troubleshooting.md)，逐項核對參數、標準輸入、路徑、連結、服務及 SDK 的實際結果。
+
 ## 路徑與文字
 
 - PowerShell 用 `Get-Location`、`git rev-parse --show-toplevel`、`git branch --show-current` 核對目標。用 `Get-Command node,git` 查執行檔。用 `-LiteralPath` 保留方括號，傳給原生 CLI 的路徑各用一個參數。含空白的執行檔路徑用呼叫運算子 `&`，避免拼接字串後執行。
