@@ -145,10 +145,11 @@ node scripts/sync.mjs --branch main
 | 用途 | 技能及入口 |
 | --- | --- |
 | 分類分支記憶、預覽及備份封存 | [session-handoff](skills/session-handoff/SKILL.md) 的 classify、migrate |
-| 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session |
+| 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session、--allow-reviewer |
 | 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
 | 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
 | 追蹤 macOS ARM64 排隊與容量取消 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 ci-watch.mjs，預設唯讀 |
+| 比對兩端審查能力、唯一短名與歧義 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --claude-available 和 --available |
 | 比較兩次健檢並輸出 JSON 或 Markdown | [agent-roster](skills/agent-roster/SKILL.md) 的 report --before |
 
 ## 雙端會話驗證

@@ -83,8 +83,18 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
     '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'start');
   const entry = (agent, path) => join(root, agent, 'skills', path);
   const handoff = (agent, op) => invoke(process.execPath, entry(agent, 'session-handoff/bin/handoff.mjs'), op);
+  const session = join(root, 'session.txt');
+  await writeFile(session,'readonly-auditor,agent-workflows:delivery-review,agent-workflows:iso27001-secure-code-review');
+  await writeFile(join(cwd,'AGENTS.md'),'使用技能 `delivery-review`');
+  await writeFile(join(cwd,'CLAUDE.md'),'@AGENTS.md');
   for (const agent of ['.claude', '.agents']) {
     const cli = entry(agent, 'delivery-review/bin/candidate.mjs');
+    const planned = await invoke(process.execPath,cli,'HEAD','--session',session,'--allow-reviewer','code-review','readonly-auditor');
+    assert.deepEqual(JSON.parse(planned.stdout).plan.map(row => row.route),['equivalent','pending','native']);
+    const roster = entry(agent,'agent-roster/bin/agent-roster.mjs');
+    const platform = agent === '.claude' ? 'claude' : 'codex';
+    const audit = await invoke(process.execPath,roster,'audit','--agent',platform,'--home',cwd,'--available',session);
+    assert.equal(JSON.parse(audit.stdout).summary.builtin,1);
     const { stdout } = await invoke(process.execPath, cli, 'HEAD');
     assert.deepEqual(JSON.parse(stdout).branchPolicy, { issue: '6587', feature: true, hotfix: false });
   }

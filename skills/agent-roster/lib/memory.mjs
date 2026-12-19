@@ -1,19 +1,8 @@
+import { nameIndex } from './names.mjs';
+
 /** 只比對已讀取的記憶和盤點資料，不存取記憶中的路徑或執行工具。 */
-export function memoryScanner(inventory, codex, available, disabled, plugins, runtime) {
-  const names = { claude: new Map(), codex: new Map() };
-  for (const [agent, items] of [['claude', inventory.items], ['codex', codex.items]]) {
-    for (const item of items) {
-      for (const key of [item.name, item.name.split(':').at(-1)]) {
-        if (!names[agent].get(key)) names[agent].set(key, item.enabled);
-      }
-    }
-  }
-  for (const plugin of inventory.plugins) names.claude.set(plugin.id.replace('@', ':'), plugin.enabled);
-  for (const name of disabled) names.claude.set(name, false);
-  for (const name of available ?? []) {
-    names.codex.set(name, true);
-    names.codex.set(name.split(':').at(-1), true);
-  }
+export function memoryScanner(inventory, codex, available, disabled, plugins, runtime, claudeAvailable) {
+  const names = { claude:nameIndex(inventory, claudeAvailable, disabled), codex:nameIndex(codex, available) };
 
   /** 僅回報檔案參數序號、行號及分類，避免輸出私有識別字。 */
   return function scan(text, memory) {
@@ -23,10 +12,10 @@ export function memoryScanner(inventory, codex, available, disabled, plugins, ru
       if (/工具|技能|子代理|叫用|tool|skill|agent|`[$/]/i.test(raw)) {
         for (const [, prefix, name] of raw.matchAll(/`([$/]?)([\w-]+(?::[\w-]+)?)`/g)) {
           for (const agent of prefix === '$' ? ['codex'] : prefix === '/' ? ['claude'] : ['claude', 'codex']) {
-            const enabled = names[agent].get(name);
-            if (enabled) continue;
-            const status = enabled === false ? 'disabled' :
-              agent === 'codex' && available?.length ? 'missing' : 'unknown';
+            const { status: match } = names[agent].resolve(name);
+            if (match === 'ok' || match === 'builtin') continue;
+            const session = agent === 'codex' ? available : claudeAvailable;
+            const status = match === 'missing' && !session?.length ? 'unknown' : match;
             findings.push({ memory, line, agent, kind: 'reference', status });
           }
         }

@@ -236,3 +236,52 @@ test('版本健檢分開發布、安裝、停用與會話，不能用快取冒�
   assert.deepEqual(noVersion.health['demo@m'].claude.issues, ['disabled', 'version-unknown', 'session-unknown']);
   assert.throws(() => compare({ home, versions: { 'demo@m': { released: 'PRIVATE path' } } }));
 });
+
+test('分別核對兩端會話原生能力與待核准人選，不採用其他平台或磁碟自薦', t => {
+  const home = mkdtempSync(join(tmpdir(),'review-session-'));
+  t.after(() => rmSync(home,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs',import.meta.url));
+  writeFileSync(join(home,'claude.txt'),'/readonly-auditor,security-review:security-review');
+  writeFileSync(join(home,'codex.txt'),'other:code-review,agent-workflows:iso27001-secure-code-review');
+  const run = () => JSON.parse(execFileSync(process.execPath,[cli,'compare','--home',home,'--project',home,
+    '--claude-available',join(home,'claude.txt'),'--available',join(home,'codex.txt')],{encoding:'utf8'}));
+  const report = run();
+  assert.equal(report.claude.reviewPlan[0].reason,'approval-required');
+  assert.equal(report.claude.reviewPlan[1].route,'native');
+  assert.equal(report.codex.reviewPlan[0].reason,'unavailable');
+  assert.equal(report.codex.reviewPlan[2].route,'native');
+  assert.equal(report.claude.reviewPlan[2].route,'pending');
+  assert.equal(compare({home}).claude.reviewPlan,undefined);
+});
+
+test('同名歧義在雙端文件、記憶與 report 都保留，全名與唯一短名可解析', t => {
+  const home = mkdtempSync(join(tmpdir(),'collision-'));
+  t.after(() => rmSync(home,{recursive:true,force:true}));
+  const file = join(home,'AGENTS.md');
+  writeFileSync(file,'叫用技能 `delivery-review` `p:delivery-review` `sql-migration-review`');
+  writeFileSync(join(home,'CLAUDE.md'),'@AGENTS.md');
+  const available = ['p:delivery-review','q:delivery-review','p:sql-migration-review'];
+  const result = compare({home,project:home,available,claudeAvailable:available,memory:[file]});
+  for (const side of [result.claude,result.codex]) {
+    assert.equal(side.findings.length,1);
+    assert.equal(side.findings[0].status,'ambiguous');
+  }
+  assert.deepEqual(result.memoryFindings.map(row => row.status),['ambiguous','ambiguous']);
+  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs',import.meta.url));
+  const report = execFileSync(process.execPath,[cli,'report','-'],{input:JSON.stringify(result),encoding:'utf8'});
+  assert.match(report,/codex\/ambiguous\//);
+  assert.doesNotMatch(report,/delivery-review/);
+});
+
+test('會話與停用設定同時存在時文件與記憶均依實際會話，仍保留停用設定', t => {
+  const home = mkdtempSync(join(tmpdir(),'override-'));
+  t.after(() => rmSync(home,{recursive:true,force:true}));
+  mkdirSync(join(home,'.claude'));
+  writeFileSync(join(home,'.claude/settings.json'),JSON.stringify({skillOverrides:{'p:task':'off'}}));
+  const file = join(home,'.claude/CLAUDE.md');
+  writeFileSync(file,'技能 `/p:task`');
+  const result = compare({ home, claudeAvailable:['p:task'], memory:[file] });
+  assert.deepEqual(result.claude.disabledSkills,['p:task']);
+  assert.deepEqual(result.claude.findings,[]);
+  assert.deepEqual(result.memoryFindings,[]);
+});
