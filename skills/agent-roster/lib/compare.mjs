@@ -4,6 +4,7 @@ import { cacheEntries, codexCopies, hookGroups, duplicates, ruleOverlap, runtime
 import { memoryScanner } from './memory.mjs';
 import { pathKey, realRoot } from './paths.mjs';
 import { detect } from './inventory.mjs';
+import { auditorReviews, reviewRoutes } from './review-routes.mjs';
 import { audit, discoverFiles } from './workflow-audit.mjs';
 
 /** 只認明確插件表和布林值。遇到多行字串停止解析，避免將內容當作設定。 */
@@ -45,7 +46,7 @@ function summarize(files, inventory, settings, available) {
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available, runtime, versions, memory = [] }) {
+export function compare({ home, project, available, claudeAvailable, runtime, versions, memory = [] }) {
   const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
@@ -85,21 +86,24 @@ export function compare({ home, project, available, runtime, versions, memory = 
   const policies = discoverFiles(codex);
   const codexInventory = detect(codex);
   const overrides = Object.assign(Object.create(null), ...configs.map(config => config?.skillOverrides));
-  const a = summarize(docs, inventory, configs, []);
+  const a = summarize(docs, inventory, configs, claudeAvailable);
   a.disabledSkills = Object.keys(overrides).filter(name => overrides[name] === 'off' && /^[\w:-]+$/.test(name)).sort();
   Object.assign(a, duplicates(inventory.plugins.filter(plugin => plugin.enabled).map(plugin => plugin.id), inventory.items));
   // 原引用仍列為停用或缺少，另列可人工核准的替代人選。
   const b = summarize(policies, codexInventory, hooks, available);
   const auditor = inventory.items.some(item => item.enabled && item.type === 'agent' && item.name === 'readonly-auditor');
-  for (const [report, present] of [[a, auditor], [b, available?.includes('readonly-auditor')]]) {
-    report.reviewAlternatives = present ? [...new Set(report.findings.map(item => item.ref))]
-      .filter(ref => ['code-review', 'security-review'].includes(ref))
-      .map(review => ({ review, provider: 'readonly-auditor', requiresApproval: true })) : [];
+  for (const [report, names] of [[a, claudeAvailable], [b, available]]) {
+    if (names) report.reviewPlan = reviewRoutes(names);
+    const candidates = names ? report.reviewPlan.filter(row => row.candidate).map(row => row.review)
+      : report === a && auditor ? auditorReviews : [];
+    report.reviewAlternatives = [...new Set(report.findings.map(item => item.ref))]
+      .filter(ref => candidates.includes(ref))
+      .map(review => ({ review, provider: 'readonly-auditor', requiresApproval: true }));
   }
   const enabled = runtime ? [...listed.keys()].filter(id => listed.get(id).enabled) : [...states.keys()].filter(id => states.get(id));
   Object.assign(b, duplicates(enabled, [...codexInventory.items, ...codexCopies(home, cache, listed)]));
   b.pluginSource = runtime ? 'installed' : 'config';
-  const scan = memoryScanner(inventory, codexInventory, available, a.disabledSkills, plugins, runtime);
+  const scan = memoryScanner(inventory, codexInventory, available, a.disabledSkills, plugins, runtime, claudeAvailable);
   const memoryFindings = [];
   const overlap = ruleOverlap(home, project, memory, [...docs, ...policies], (text, index) => {
     for (const finding of scan(text, index)) memoryFindings.push(finding);

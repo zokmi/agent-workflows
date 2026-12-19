@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertSafeDestination, installAgent } from '../lib/install.mjs';
+import { sessionNames } from '../lib/review-routes.mjs';
 import { report } from '../lib/report.mjs';
 import { compare } from '../lib/compare.mjs';
 import { detect } from '../lib/inventory.mjs';
@@ -20,7 +21,7 @@ const usage = `用法：
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
   agent-roster report <報告或 -> [--before <舊報告>] [--format json|markdown]
-  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--codex-plugins <JSON>] [--memory <Markdown>…] [--versions <JSON>]
+  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>…] [--versions <JSON>]
   agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
   agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
@@ -71,13 +72,14 @@ function readRuntime(file) {
 /** 解析 detect 與 audit 共用的選項。 @param {string[]} args */
 function scanOptions(args, comparison = false) {
   const { values } = parseArgs({ args, options: {
-    ...(comparison ? { versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
+    ...(comparison ? { 'claude-available': { type: 'string' }, versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
     agent: { type: 'string', default: 'claude' }, home: { type: 'string' }, project: { type: 'string' },
     available: { type: 'string' }, file: { type: 'string', multiple: true },
   } });
   const { agent } = values;
   if (agent !== 'claude' && agent !== 'codex') throw new Error('--agent 必須為 claude 或 codex');
-  const available = values.available ? readFileSync(values.available, 'utf8').split(/[\r\n,]+/).map((name) => name.trim().replace(/^\//, '')).filter(Boolean) : [];
+  const available = values.available ? sessionNames(readFileSync(values.available, 'utf8')) : undefined;
+  const claudeAvailable = values['claude-available'] ? sessionNames(readFileSync(values['claude-available'], 'utf8')) : undefined;
   const runtime = values['codex-plugins'] ? readRuntime(values['codex-plugins']) : undefined;
   if (values['codex-plugins'] && !Array.isArray(runtime)) throw new Error('需要 codex plugin list --json 的 installed 清單');
   let versions;
@@ -85,7 +87,7 @@ function scanOptions(args, comparison = false) {
     try { versions = JSON.parse(readFileSync(values.versions, 'utf8').replace(/^\uFEFF/, '')); }
     catch { throw new Error('版本證據無法讀取'); }
   }
-  return { versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
+  return { claudeAvailable, versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
 }
 
 /** 執行子命令並回傳退出碼。 @param {string[]} argv */

@@ -125,3 +125,39 @@ test('會話能力自動配對別名，逐項授權替代且不採用專案自�
   write('session.txt', 'readonly-auditor=code-review');
   assert.throws(() => review(...args));
 });
+
+test('雙端會話只採明確授權且可用的獨立人選，原生優先且不得取代交付證據', t => {
+  const { review, write } = fixture(t);
+  const args = ['--feature','--session','session.txt'];
+  const grant = ['--allow-reviewer','code-review','team:independent'];
+  write('session.txt','readonly-auditor,team:independent,other:security-review');
+  const before = review(...args);
+  assert.equal(before.plan[0].reason,'approval-required');
+  assert.equal(before.plan[1].route,'pending');
+  const assigned = review(...args,...grant);
+  assert.equal(assigned.fingerprint,before.fingerprint);
+  assert.deepEqual(assigned.plan.map(item => item.route),['equivalent','pending','pending']);
+  assert.equal(assigned.plan[0].provider,'team:independent');
+  assert.throws(() => review(...args,...grant,'--allow-auditor','code-review'));
+  assert.throws(() => review(...args,...grant,'--verify'));
+  assert.throws(() => review(...grant));
+  for (const provider of ['../bad','agent-workflows:sql-migration-review','other:security-review']) {
+    assert.throws(() => review(...args,'--allow-reviewer','security-review',provider));
+  }
+  assert.throws(() => review(...args,'--allow-reviewer','sql-migration-review','team:independent'));
+  write('session.txt','independent');
+  assert.equal(review(...args,...grant).plan[0].reason,'provider-unavailable');
+  write('session.txt','/code-review:code-review,team:independent');
+  assert.equal(review(...args,...grant).plan[0].route,'native');
+});
+
+test('同名衝突不能用短名核准審查者，已知原生全名仍可精確匹配', t => {
+  const { review, write } = fixture(t);
+  const args = ['--session','session.txt','--allow-reviewer','code-review','auditor'];
+  write('session.txt','auditor,third:auditor');
+  assert.equal(review(...args).plan[0].reason,'ambiguous');
+  write('session.txt','code-review,third:code-review');
+  assert.equal(review('--session','session.txt').plan[0].reason,'ambiguous');
+  write('session.txt','code-review:code-review,third:code-review');
+  assert.equal(review(...args).plan[0].route,'native');
+});

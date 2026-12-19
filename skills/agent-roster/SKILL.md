@@ -94,13 +94,15 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 ## 兩端一致性比對
 
-使用者要求 Claude Code 與 Codex 一致性健檢時，執行唯讀的 `agent-roster compare [--home <家目錄>] [--project <專案根目錄>] [--available <Codex 清單>] [--codex-plugins <JSON 或 ->] [--memory <Markdown>…]`。只做比對時到此為止。清單格式同 audit，只提供 Codex 實際列出的技能與內建能力。依下列順序核對 JSON。
+使用者要求 Claude Code 與 Codex 一致性健檢時，執行唯讀的 `agent-roster compare [--home <家目錄>] [--project <專案根目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON 或 ->] [--memory <Markdown>…]`。只做比對時到此為止。清單格式同 audit，兩端清單分開提供，只填寫該端本輪實際列出的技能、內建能力和獨立代理。可用 `/` 或 `$` 前綴。依下列順序核對 JSON。
 
 1. `plugins` 以完整名稱和 marketplace 合併。stateMismatch 標出啟用狀態差異，unknown 表示無明確設定。Claude 採使用者、專案和本機設定及安裝紀錄。Codex 只辨識使用者 config.toml 常見的 `[plugins."名稱@來源"]` 與 enabled 布林值，遇多行字串停止解析。未涵蓋其他 TOML 語法、政策或執行時覆寫。candidates 只列明確啟用且 manifest 名稱吻合的快取版本。versionMismatch 為 true 代表 Claude 版本不在候選中，null 代表證據不足。即使只有一份快取也要向執行環境確認實際載入版本。
 2. `hookDifferences` 列出設定檔中單側宣告的 Hook 事件。事件同名不代表命令相同或確實執行。另核對 Claude 插件 hasHooks 與啟用狀態。
-3. 對照兩端 duplicates、documents 和 findings。duplicates 依 detect 的範圍列重複定義，Codex 不擅自將快取技能當成已載入。findings 依 audit 規則列工作流找不到或停用的引用，需回各端 audit 查來源和行號，人工核對重複、衝突與歷史引用。報告不輸出 Hook 命令、設定原文或工作流內文。退出碼 0 只代表比對成功，不代表兩端一致。
+3. 對照兩端 duplicates、documents 和 findings。duplicates 依 detect 的範圍列重複定義，Codex 不擅自將快取技能當成已載入。findings 依 audit 規則列工作流找不到、停用或短名有歧義的引用，需回各端 audit 查來源和行號，人工核對重複、衝突與歷史引用。報告不輸出 Hook 命令、設定原文或工作流內文。退出碼 0 只代表比對成功，不代表兩端一致。
 
-當一般或資安審查引用缺失或停用，且存在 readonly-auditor 時，`reviewAlternatives` 會列出待核准的人選。Claude 採用已啟用代理，Codex 只接受 --available 的明示清單。保留原 findings，另依 [交付審查](../delivery-review/SKILL.md) 核實可用能力、授權與證據。
+提供會話清單的一端會輸出 `reviewPlan`，逐項列出五種審查能力及待審原因，只作盤點。實際必審項目由 delivery-review 的候選決定。健檢不授權替代者，也不產生審查證據。遇到 ambiguous，使用 audit 查看 candidates 並改用完整名稱。記憶檢查也標記 ambiguous，但不輸出記憶原文或候選名稱。
+
+當一般或資安審查引用缺失或停用，且存在 readonly-auditor 時，`reviewAlternatives` 會列出待核准的人選。Claude 提供 --claude-available 時只採本輪清單，省略時只提示磁碟上已啟用的代理，Codex 只接受 --available 的明示清單。保留原 findings，另依 [交付審查](../delivery-review/SKILL.md) 核實可用能力、授權與證據。
 
 ### 補充安裝與記憶證據
 
