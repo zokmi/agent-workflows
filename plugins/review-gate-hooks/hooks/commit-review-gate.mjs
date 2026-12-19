@@ -12,6 +12,7 @@ import {
   currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
 } from './lib/common.mjs';
 import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
+import { branchPolicy } from './lib/branch.mjs';
 import { verified } from './lib/evidence.mjs';
 
 /**
@@ -30,7 +31,7 @@ export function parseCommit(command) {
  * @returns {boolean} 是新功能分支回傳 true
  */
 export function isFeatureBranch(branch) {
-  return /^feature\//.test(branch) || /^\d+(?:$|[-_])/.test(branch);
+  return branchPolicy(branch).feature;
 }
 
 /**

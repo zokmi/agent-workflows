@@ -73,6 +73,28 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
   const { backup } = await run('.claude', 'sync');
   assert.deepEqual(await run('.agents', 'compare'), await run('.claude', 'compare'));
   await run('.agents', 'rollback', '--backup', backup);
+  // 兩端安裝副本在同一個隔離工作樹核對分支、現行交接與封存。
+  const cwd = join(root, 'repo');
+  await mkdir(cwd);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  const invoke = (command, ...args) => exec(command, args, { cwd, env });
+  await invoke('git', 'init', '-b', '6587-grid');
+  await invoke('git', '-c', 'user.name=test', '-c', 'user.email=test@example.org',
+    '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'start');
+  const entry = (agent, path) => join(root, agent, 'skills', path);
+  const handoff = (agent, op) => invoke(process.execPath, entry(agent, 'session-handoff/bin/handoff.mjs'), op);
+  for (const agent of ['.claude', '.agents']) {
+    const cli = entry(agent, 'delivery-review/bin/candidate.mjs');
+    const { stdout } = await invoke(process.execPath, cli, 'HEAD');
+    assert.deepEqual(JSON.parse(stdout).branchPolicy, { issue: '6587', feature: true, hotfix: false });
+  }
+  const imported = exec(process.execPath, [entry('.claude', 'session-handoff/bin/handoff.mjs'),
+    'import', '--branch', '6587-grid'], { cwd, env });
+  imported.child.stdin.end('跨端交接');
+  await imported;
+  assert.match((await handoff('.agents', 'resume')).stdout, /跨端交接/);
+  await handoff('.agents', 'archive');
+  assert.equal(JSON.parse((await handoff('.claude', 'audit')).stdout).records.length, 1);
   const rerun = await install(root);
   for (const destination of destinations) assert.ok(rerun.stdout.includes(`\tUnchanged\t${destination}`));
 });

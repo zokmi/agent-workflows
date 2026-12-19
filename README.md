@@ -30,6 +30,12 @@ node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
 
 Claude Code 直接安裝時用 `/delivery-review` 或 `/sql-migration-review`。更新插件或安裝技能後開新會話。交付審查需要 Git 和 Node.js 20 以上，請提供合併目標與驗收範圍。可先要求「以 origin/develop 為目標審查目前變更，列出候選指紋和待審項目，不提交」。SQL 審查可單獨要求「唯讀審查來源和交付 SQL，列出缺少的升級測試證據」。隔離實測須有相應授權。
 
+### 共用的分支規則與記憶整理
+
+開發版的 `delivery-review` 與 Claude 選裝 Hook 共用[分支解析](skills/development-workflow/references/git-push.md)。`6587-grid` 和 `feature/6587_grid` 會識別為工單 #6587。Codex 和 Claude Code 均可從候選 JSON 的 `branchPolicy` 核對單號、功能分支與熱修分支。
+
+在同一工作樹使用 [session-handoff](skills/session-handoff/SKILL.md) 的 `list`、`audit` 盤點交接，以 `import --branch <分支> --dry-run` 預覽人工整理的摘要，結案前用 `archive --dry-run` 核對封存。原始私人記憶由使用者保留。程式查詢與 Windows 驗收請參考 [CodeGraph 與 Graphify](skills/development-workflow/references/codegraph.md) 和 [Windows 操作指引](skills/development-workflow/references/windows.md)。
+
 ## 安裝指定版本
 
 直接安裝需要 Node.js 24 或更新版本，同步 checkout 另需 Git。三平台共用同一組 Node.js 指令，使用內建模組即可執行。私人 repo 需先配置有讀取權的帳號。
