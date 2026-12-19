@@ -30,6 +30,8 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql
 node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一次輸出的fingerprint>
 ```
 
+兩端都依 [Git 推送檢查](../development-workflow/references/git-push.md) 核對 `branchPolicy`。issue 為字串或 null，feature、hotfix 僅描述分支名稱，實際必審項目看合併風險旗標後的 reviews。無明確單號或與預定訊息不符時先確認。分支推斷不授權提交。
+
 首次保存 JSON 到對話或專案指定的工作樹外證據區。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
 
 ### 規劃原生與等效審查

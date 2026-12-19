@@ -80,9 +80,14 @@ function runHook(file, input) {
   return spawnSync(process.execPath, [join(hooksDir, file)], { input: JSON.stringify(input), encoding: 'utf8' }).stdout;
 }
 
-test('branchNumber：末段 1～6 位數字（可帶 #）才算單號', () => {
+test('branchNumber：末段可帶 #、連字號或底線說明，排除日期及版本', () => {
   for (const [b, n] of [['93471', '93471'], ['feature/#93471', '93471'], ['hotfix/6584', '6584']]) assert.equal(branchNumber(b), n, b);
-  for (const b of ['release/20261008', 'develop', 'feature/6587-grid', '', null]) assert.equal(branchNumber(b), null, String(b));
+  for (const b of ['6587-grid', '6587_grid', 'feature/6587-grid', 'codex/#6587_grid', 'hotfix/6587-fix']) {
+    assert.equal(branchNumber(b), '6587', b);
+    assert.equal(judge(b, '#123 變更').decision, 'ask');
+    assert.equal(judge(b, '#6587 變更'), null);
+  }
+  for (const b of ['release/20261008', 'release/2026-10-08', 'release/2026-10-08.1', 'release/2026-10-08T1200', 'release/#2026-10-08', '2026_10_08', 'feature/1234567-grid', '6587abc', '6587-', 'develop', '', null]) assert.equal(branchNumber(b), null, String(b));
 });
 
 test('commitSubject：-m、--message、heredoc 取第一行；-F 與無訊息回 null', () => {
@@ -210,6 +215,7 @@ test('parsePush 與 missingPushReviews：刪除、tag、dry-run 不檢查；hotf
   }
   const none = { codeReview: false, securityReview: false, isoReview: false, sawEdit: true };
   assert.deepEqual(missingPushReviews('feature/1', none), ['code-review']);
+  assert.deepEqual(missingPushReviews('hotfix', { ...none, codeReview: true }), ['security-review']);
   assert.deepEqual(missingPushReviews('hotfix/1', { ...none, codeReview: true }), ['security-review']);
   assert.deepEqual(missingPushReviews('main', { ...none, codeReview: true }), []);
 });

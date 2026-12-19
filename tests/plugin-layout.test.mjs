@@ -61,6 +61,8 @@ test('開發流程可追溯到 Git 整合、推送、環境核對與交接步驟
   const workflow = new URL('skills/development-workflow/', root);
   const entry = await readFile(new URL('SKILL.md', workflow), 'utf8');
   for (const [file, checks] of [
+    ['codegraph.md', ['.codegraph/', 'graphify-out/graph.json', 'graphify query', 'graphify path', 'rg']],
+    ['windows.md', ['PowerShell', 'Git Bash', 'MSYS2_ARG_CONV_EXCL', 'UTF-8', 'junction', 'loopback']],
     ['git-integration.md', ['merge-base', 'revert', 'hotfix']],
     ['git-push.md', ['refspec', '帳號', '授權']],
     ['environment-preflight.md', ['PID', '資料庫', '回顯', '401']],

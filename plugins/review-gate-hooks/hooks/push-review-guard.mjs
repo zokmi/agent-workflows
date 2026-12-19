@@ -11,6 +11,7 @@ import {
   currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
 } from './lib/common.mjs';
 import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
+import { branchPolicy } from './lib/branch.mjs';
 import { verified } from './lib/evidence.mjs';
 
 /**
@@ -41,7 +42,7 @@ function pushesToCheck(command) {
 export function missingPushReviews(branch, reviews) {
   const missing = [];
   if (!reviews.codeReview) missing.push('code-review');
-  if (/^hotfix\//.test(branch) && !reviews.securityReview) missing.push('security-review');
+  if (branchPolicy(branch).hotfix && !reviews.securityReview) missing.push('security-review');
   return missing;
 }
 

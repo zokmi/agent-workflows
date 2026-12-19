@@ -1,3 +1,4 @@
+import { branchPolicy } from './branch.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync, renameSync, writeFileSync } from 'node:fs';
@@ -19,9 +20,10 @@ function line(...args) {
 
 /** 依分支及人工核對的風險組合應做審查。 */
 function required(branch, flags) {
-  const feature = /^feature\/|^\d+(?:$|[-_])/.test(branch) || flags.has('--feature');
+  const policy = branchPolicy(branch);
+  const feature = policy.feature || flags.has('--feature');
   const reviews = ['code-review'];
-  if (feature || /^hotfix(?:\/|$)/.test(branch) || flags.has('--security')) reviews.push('security-review');
+  if (feature || policy.hotfix || flags.has('--security')) reviews.push('security-review');
   if (feature) reviews.push('iso27001-secure-code-review');
   if (flags.has('--bdd')) reviews.push('bdd-skills:bdd-scenario-audit');
   if (flags.has('--sql')) reviews.push('sql-migration-review');
@@ -57,7 +59,7 @@ export function snapshot(base, flags) {
     add(JSON.stringify([path, stat.mode]));
     add(stat.isSymbolicLink() ? readlinkSync(path, { encoding: 'buffer' }) : readFileSync(path));
   }
-  return { ...identity, fingerprint: hash.digest('hex') };
+  return { ...identity, branchPolicy: branchPolicy(branch), fingerprint: hash.digest('hex') };
 }
 
 /** 定位每個 worktree 的私有紀錄。 */

@@ -1,25 +1,24 @@
 // @ts-check
 /**
  * Claude Code PreToolUse hook：git commit 前檢查訊息開頭的單號是否與分支編號一致。
- * - 分支編號：分支名稱最後一段為 1～6 位數字（可帶 #），例如 `93471`、`feature/#93471`、`hotfix/6584`；
+ * - 分支編號：分支名稱最後一段為 1～6 位數字（可帶 # 及 - 或 _ 說明），例如 `93471`、`feature/#93471`、`hotfix/6584`；
  *   release/20261008 這類日期（8 位數）不視為單號
  * - 分支有編號、訊息開頭單號不同或沒有單號 → ask，請使用者確認（例如 feature/6271 上刻意用 #6290）
  * - 分支沒有編號（release/*、main、detached HEAD）：訊息有單號就放行並提醒確認；沒有單號 → ask
  * - 解析不到訊息（-F、--no-edit、合併時開編輯器等）一律放行；hook 本身出錯也放行
  */
+import { branchPolicy } from './lib/branch.mjs';
 import {
   currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
 } from './lib/common.mjs';
 
 /**
- * 從分支名稱取出單號（最後一段為 1～6 位數字，可帶 #）。
+ * 從分支名稱取出單號，沿用交付審查的解析規則。
  * @param {string|null} branch 分支名稱
  * @returns {string|null} 單號；沒有回傳 null
  */
 export function branchNumber(branch) {
-  const last = (branch || '').split('/').pop() || '';
-  const m = /^#?(\d{1,6})$/.exec(last);
-  return m ? m[1] : null;
+  return branchPolicy(branch).issue;
 }
 
 /**
