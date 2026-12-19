@@ -53,6 +53,47 @@ function importState(home, ref, policy) {
   return 'unverified-import';
 }
 
+/** 按一、二級標題比對受管理本文，只輸出新版公開標題和已移除的舊章節序號。 */
+function sectionDiff(previous, next) {
+  /** 保留段落內換行和順序，忽略章節之間的空白行。 */
+  function sections(text) {
+    return normalize(text).split(/(?=^#{1,2} )/m).filter(Boolean).map((section, index) => ({
+      title: /^#{1,2} (.*)/.exec(section)?.[1], body: section.trimEnd(), number: index + 1,
+    }));
+  }
+  const old = sections(previous);
+  const added = [];
+  const modified = [];
+  const matched = new Set();
+  for (const item of sections(next)) {
+    const prior = old.find(row => row.title === item.title && !matched.has(row));
+    if (!prior) added.push(item.title);
+    else {
+      matched.add(prior);
+      if (prior.body !== item.body || prior.number !== item.number) modified.push(item.title);
+    }
+  }
+  return { added, modified, removed: old.filter(row => !matched.has(row)).map(row => row.number) };
+}
+
+/** 核對新舊格式，僅接受已知完整條文，不能在條文後附加反向要求。 */
+function sqlIssues(body, policy) {
+  const text = normalize(body).trim();
+  const standard = /^## SQL migration 資料保留(?:\n(?!## )[^\n]*)*/m.exec(policy)?.[0].trim();
+  if (!standard) return ['unverified'];
+  if (text === standard || text === standard.slice(standard.indexOf('\n')).trim()) return [];
+  const lines = text.split('\n').filter(line => line.trim());
+  if (lines[0] === '## 跨專案 SQL 資料保留與升級審查') lines.shift();
+  // 以已審過的舊版五條規範（可含歷史案例）和現行章節共同計算指紋。
+  // 同包政策一旦改版就須重新核對舊規範，不能只比對關鍵字或將私人本文放入插件。
+  const legacy = new Set([
+    '82fccf3bb595debbe47bc00af85d317cfc77e6c3f822c15e339217f7ab3f89f9',
+    '98d46d90834ee436b94d7fd809d1e0b7b63e48db60853b27aef57006730f63f7',
+  ]);
+  if (legacy.has(hash(standard + '\n' + lines.join('\n')))) return [];
+  return ['unverified'];
+}
+
 /** 核對舊版區塊指紋，區塊外的偏好與例外逐字保留。 */
 function plan(home, agent, before, policy) {
   const text = before ?? '';
@@ -62,17 +103,21 @@ function plan(home, agent, before, policy) {
   if (markers.length !== (block ? 2 : 0)) return conflict;
   if (block && hash(block[2].replaceAll('\r\n', '\n')) !== block[1]) return conflict;
 
-  const refs = [...text.matchAll(/^\s*@([^\r\n]*?agent-workflows[\\/]AGENTS\.md)\s*$/gim)];
-  if (refs.length) {
-    if (agent !== 'claude' || block || refs.length > 1) return conflict;
-    return { state: importState(home, refs[0][1], policy) };
-  }
   const sql = text.match(/<!--\s*sql-data-preservation/gi) ?? [];
   const exception = /<!-- sql-data-preservation:begin -->([\s\S]*?)<!-- sql-data-preservation:end -->/.exec(text);
   const localSql = Boolean(exception);
   if (sql.length !== (localSql ? 2 : 0)) return conflict;
-  if (exception && ![/非空/, /\bTHROW\b/i, /\brollback\b/i, /\bTRUNCATE\b/i, /\bhash\b/i]
-      .every(rule => rule.test(exception[1]))) return conflict;
+  if (exception) {
+    if (block && exception.index < block.index + block[0].length &&
+        block.index < exception.index + exception[0].length) return conflict;
+    const issues = sqlIssues(exception[1], policy);
+    if (issues.length) return { ...conflict, localSql, sqlIssues: issues };
+  }
+  const refs = [...text.matchAll(/^\s*@([^\r\n]*?agent-workflows[\\/]AGENTS\.md)\s*$/gim)];
+  if (refs.length) {
+    if (agent !== 'claude' || block || refs.length > 1) return conflict;
+    return { state: importState(home, refs[0][1], policy), localSql };
+  }
   const external = '\n' + normalize(block ? text.replace(block[0], '') : text) + '\n';
   if (external.includes('\n' + policy + '\n')) return block ? conflict : { state: 'embedded', localSql };
   if (external.includes('\n# 共用開發規範\n')) return conflict;
@@ -81,7 +126,7 @@ function plan(home, agent, before, policy) {
   const managed = ['<!-- workflow-config:begin sha256=' + hash(body) + ' -->', body, end].join('\n').replaceAll('\n', newline);
   const after = block ? text.replace(block[0], () => managed) : text + (text ? newline + newline : '') + managed + newline;
   if (Buffer.byteLength(after) > limit) return conflict;
-  return { state: after === before ? 'current' : block ? 'outdated' : 'missing', localSql, after };
+  return { state: after === before ? 'current' : block ? 'outdated' : 'missing', localSql, after, diff: sectionDiff(block?.[2] ?? '', body) };
 }
 
 /** 原子替換單檔，寫入前再次比對現況。 */

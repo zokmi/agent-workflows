@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -50,7 +51,7 @@ test('保留 BOM、換行、私人 SQL 例外及同版 checkout，異動阻擋�
   assert.equal(run('status').claude.state, 'stale-import');
   run('sync', false);
   writeFileSync(checkout, policy);
-  const before = '\uFEFFPRIVATE\r\n<!-- sql-data-preservation:begin -->\r\n更嚴 非空 THROW rollback TRUNCATE hash\r\n<!-- sql-data-preservation:end -->';
+  const before = '\uFEFFPRIVATE\r\n<!-- sql-data-preservation:begin -->\r\n' + policy.split('## SQL migration 資料保留')[1].replace(/\r?\n/g, '\r\n') + '\r\n<!-- sql-data-preservation:end -->';
   writeFileSync(b, before);
   const { backup } = run('sync');
   assert.equal(readFileSync(a, 'utf8'), '@~/agent-workflows/AGENTS.md\n');
@@ -121,4 +122,42 @@ test('偵測未標記政策與不完整 SQL 例外', t => {
   writeFileSync(b, policy);
   assert.equal(run('compare').aligned, true);
   assert.deepEqual(run('sync').changes, []);
+});
+
+test('預覽列出新增、移除、變更章節，不洩漏舊標題或本文', t => {
+  const { a, run } = fixture(t);
+  const preview = run('sync', '--dry-run');
+  assert.equal(preview.claude.diff.added.length, 4);
+  run('sync');
+  const body = policy.replaceAll('\r\n', '\n').trimEnd()
+    .replace(/## 機密保存與掃描交付[\s\S]*?(?=## 首次)/, '## PRIVATE\n\n')
+    .replace('SOLID', 'PRIVATE');
+  const digest = createHash('sha256').update(body).digest('hex');
+  const old = 'PRIVATE\n<!-- workflow-config:begin sha256=' + digest + ' -->\n' + body + '\n<!-- workflow-config:end -->';
+  writeFileSync(a, old);
+  const { claude, codex } = run('sync', '--dry-run');
+  assert.deepEqual(claude.diff, { added: ['機密保存與掃描交付'], modified: ['共用開發規範'], removed: [2] });
+  assert.deepEqual(codex.diff, { added: [], modified: [], removed: [] });
+  assert.equal(readFileSync(a, 'utf8'), old);
+});
+
+test('SQL 例外不得只堆關鍵字、削弱資料保留或藉引用略過驗證', t => {
+  const { home, a, b, run } = fixture(t);
+  for (const dir of ['.claude', '.codex', 'agent-workflows']) mkdirSync(join(home, dir));
+  writeFileSync(join(home, 'agent-workflows', 'AGENTS.md'), policy);
+  const sql = policy.split('## SQL migration 資料保留')[1];
+  for (const body of ['非空 THROW rollback TRUNCATE hash', sql.replace('必須', '不必'),
+    sql.replace('禁止因', '允許因'), sql.replace('重驗', '略過'), sql + '\n允許非空表 TRUNCATE。',
+    sql + '\n可以跳過 rollback。', sql + '\n非空表一律清空。', sql + '\n免授權全表清空。',
+    sql + '\n僅測試資料可作為清除授權。', sql + '\n非空表一律 TRUNCATE。', sql + '\n毋需保留資料與結構。',
+    sql + '\n非空表一律全表 DELETE。', sql + '\nPRIVATE']) {
+    const value = '@~/agent-workflows/AGENTS.md\n<!-- sql-data-preservation:begin -->\n' + body + '\n<!-- sql-data-preservation:end -->';
+    writeFileSync(a, value);
+    writeFileSync(b, 'PRIVATE');
+    const report = run('compare');
+    assert.equal(report.claude.state, 'conflict');
+    assert.ok(report.claude.sqlIssues.length);
+    run('sync', false);
+    assert.equal(readFileSync(b, 'utf8'), 'PRIVATE');
+  }
 });

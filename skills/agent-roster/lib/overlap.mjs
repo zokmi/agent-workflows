@@ -77,56 +77,93 @@ export function duplicates(ids, items) {
   return { duplicatePlugins, identicalSkills };
 }
 
-/** 只比對同事件、同 matcher、同類型且命令逐字相同的註冊。 */
-export function duplicateHooks(configs, plugins = []) {
-  const all = [...configs];
+/** 只拆分單純字面參數。遇到 Shell 展開、重導或不成對引號時不推測。 */
+function invocation(command, args, root) {
+  const words = [];
+  const token = /(?:"([^"]*)"|'([^']*)'|([^\s"']+))(?:[ \t]+|$)/y;
+  if (/[\r\n]/.test(command)) return null;
+  const text = command.trim();
+  while (token.lastIndex < text.length) {
+    const match = token.exec(text);
+    if (!match) return null;
+    words.push(match[1] ?? match[2] ?? match[3]);
+  }
+  if (args.length && words.length !== 1) return null;
+  const parts = [...words, ...args].map(word => root && word.startsWith('${CLAUDE_PLUGIN_ROOT}/')
+    ? root.replaceAll('\\', '/') + word.slice('${CLAUDE_PLUGIN_ROOT}'.length) : word);
+  if (parts.some(word => /[\r\n$%;&|`<>*?()]/.test(word))) return null;
+  return parts.map(word => /^[a-z]:[\\/]/i.test(word) ? word.replaceAll('\\', '/') : word);
+}
+
+/** 統計完全相同與簡單正規化後相同的 Hook，不執行設定內容。 */
+export function hookGroups(configs, plugins = []) {
+  const all = configs.map(config => ({ config }));
   for (const plugin of plugins) {
     if (!plugin.enabled || !plugin.hasHooks) continue;
     const root = plugin.installPath;
     const reader = createReader(root);
-    all.push(reader.readJson(join(root, 'hooks', 'hooks.json')));
+    all.push({ config: reader.readJson(join(root, 'hooks', 'hooks.json')), root });
     const inline = reader.readJson(join(root, '.claude-plugin', 'plugin.json'))?.hooks;
-    if (inline && typeof inline === 'object') all.push(inline);
+    if (inline && typeof inline === 'object') all.push({ config: inline, root });
   }
   const handlers = [];
-  for (const config of all) {
+  for (const { config, root } of all) {
     for (const [event, rules] of Object.entries(config?.hooks ?? {})) {
       if (!Array.isArray(rules)) continue;
       for (const rule of rules) {
         for (const hook of Array.isArray(rule?.hooks) ? rule.hooks : [rule]) {
           if (typeof hook?.command !== 'string' || !hook.command.trim()) continue;
-          handlers.push({ event, key: JSON.stringify([event, rule.matcher ?? '', hook.type ?? 'command', hook.command]) });
+          const { command, args = [], type = 'command', matcher = rule.matcher ?? '', statusMessage, ...options } = hook;
+          if (!Array.isArray(args) || !args.every(arg => typeof arg === 'string') || typeof matcher !== 'string') continue;
+          const scope = [event, type, Array.isArray(rule.hooks) ? rule.if : undefined, Object.entries(options).sort(([a], [b]) => a.localeCompare(b))];
+          const key = JSON.stringify([scope, matcher, command, args]);
+          const exact = key.includes('CLAUDE_PLUGIN_ROOT') ? JSON.stringify([key, root]) : key;
+          const tools = /^\w+(?:\|\w+)+$/.test(matcher) ? matcher.split('|').sort().join('|') : matcher;
+          const words = type === 'command' && invocation(command, args, root);
+          const normalized = words ? JSON.stringify([scope, tools, words]) : exact;
+          handlers.push({ event, exact, normalized });
         }
       }
     }
   }
-  return groups(handlers, handler => handler.key).map(group => ({ event: group[0].event, count: group.length }));
+  /** 報告不含命令、參數、路徑或指紋。 */
+  const summary = group => ({ event: group[0].event, count: group.length });
+  return {
+    duplicateHooks: groups(handlers, item => item.exact).map(summary),
+    similarHooks: groups(handlers, item => item.normalized)
+      .filter(group => group.some(item => item.exact !== group[0].exact)).map(summary),
+  };
 }
 
 /** 限定明示的本機 Markdown，僅輸出跨文件重複的長行數。 */
-export function ruleOverlap(home, project, memory, files) {
+export function ruleOverlap(home, project, memory, files, scanMemory) {
   // discoverFiles 回傳實際路徑，指定記憶可能仍經過家目錄或專案別名。
   const logical = project ? [home, project] : [home];
   const roots = [...new Set([...logical, ...logical.map(realRoot)])];
   const rules = new Map();
   const visited = new Set();
-  let memoryFiles = 0;
+  const scanned = new Set();
   for (const [paths, remembered] of [[files, false], [memory, true]]) {
-    for (const file of paths) {
+    for (const [index, file] of paths.entries()) {
       const path = safeRealPath(resolve(file), roots);
       if (!path || !/\.md$/i.test(path)) {
         if (remembered) throw new Error('記憶須為家目錄或專案下的 Markdown');
         continue;
       }
-      if (visited.has(pathKey(path))) continue;
+      const id = pathKey(path);
+      if ((remembered ? scanned : visited).has(id)) continue;
       const reader = createReader();
       const text = reader.kind(path) === 'file' ? reader.readText(path) : undefined;
       if (text === undefined) {
         if (remembered) throw new Error('無法讀取指定記憶');
         continue;
       }
-      visited.add(pathKey(path));
-      if (remembered) memoryFiles++;
+      if (remembered) {
+        scanned.add(id);
+        scanMemory?.(text, index + 1);
+        if (visited.has(id)) continue;
+      }
+      visited.add(id);
       for (const line of new Set(text.split(/\r?\n/).map(line => line.trim().replace(/\s+/g, ' ')))) {
         if (line.length < 20 || /^(#|<!--|\x60{3})/.test(line)) continue;
         const counts = rules.get(line) ?? { docs: 0, memories: 0 };
@@ -136,7 +173,7 @@ export function ruleOverlap(home, project, memory, files) {
     }
   }
   const counts = [...rules.values()];
-  return { memoryFiles, duplicateRuleLines: counts.filter(c => c.docs > 1).length,
+  return { memoryFiles: scanned.size, duplicateRuleLines: counts.filter(c => c.docs > 1).length,
     memoryRuleLines: counts.filter(c => c.docs && c.memories).length,
     duplicateMemoryLines: counts.filter(c => c.memories > 1).length };
 }
