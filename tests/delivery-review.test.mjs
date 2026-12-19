@@ -53,6 +53,8 @@ test('審查替代須有明示授權與能力，缺項不能降低證據要求',
 });
 
 test('兩個獨立封裝的審查核心必須一致', () => {
+  assert.deepEqual(readFileSync(new URL('../skills/delivery-review/bin/branch.mjs', import.meta.url)),
+    readFileSync(new URL('../plugins/review-gate-hooks/hooks/lib/branch.mjs', import.meta.url)));
   assert.deepEqual(readFileSync(new URL('../skills/delivery-review/bin/evidence.mjs', import.meta.url)),
     readFileSync(new URL('../plugins/review-gate-hooks/hooks/lib/evidence.mjs', import.meta.url)));
 });
@@ -84,6 +86,7 @@ test('固定候選，辨識未追蹤內容、索引與工作樹差異並拒絕�
   const { git, write, review } = fixture(t);
   git('switch', '-c', '6587-grid');
   const first = review();
+  assert.deepEqual(first.branchPolicy, { issue: '6587', feature: true, hotfix: false });
   assert.deepEqual(first.reviews, ['code-review', 'security-review', 'iso27001-secure-code-review']);
   assert.deepEqual(review('--expect', first.fingerprint), first);
   write('新 檔', 'one');
