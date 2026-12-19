@@ -251,3 +251,27 @@ test('可確定的欄位、事件、屬性註解及 TS 類別方法診斷',t=>{
     assert.deepEqual(checkNaming({path,text,config}).map(d=>decls.find(x=>x.column===d.column)?.name),names);
   }
 });
+test('結束碼 4 僅限隔離快照分開還原並重驗一次，保留首次失敗和新報告',t=>{
+  const root=sandbox(t),file=put(root,'Foo.cs','');
+  put(root,'Foo.csproj','');
+  for(const [allowRestore,code,restore,final,count] of [
+    [false,4,0,0,1],[true,1,0,0,1],[true,4,1,0,2],[true,4,0,4,3],[true,4,0,2,3]
+  ]){
+    const calls=[];
+    const result=lintDotnet({root,files:[file],allowRestore:Boolean(allowRestore),run(_exe,args){
+      calls.push(args);
+      if(args[0]==='restore')return exited(Number(restore),'PRIVATE');
+      const dir=args[args.indexOf('--report')+1];
+      const rule=calls.length===1?'STALE':'IDE0007';
+      put(dir,'format-report.json',JSON.stringify([{FilePath:'Foo.cs',FileChanges:[{DiagnosticId:rule}]}]));
+      return exited(Number(calls.length===1?code:final),'PRIVATE');
+    }});
+    assert.equal(calls.length,count);
+    if(count>1)assert.deepEqual(calls[1].slice(0,1),['restore']);
+    if(count===3)assert.ok(calls[2].includes('--no-restore'));
+    assert.match(result.notices.join(),new RegExp('結束碼 '+code));
+    assert.doesNotMatch(result.notices.join(),/PRIVATE/);
+    assert.deepEqual(result.diagnostics.map(d=>d.rule),final===2?['IDE0007']:[]);
+    assert.equal(result.files.length,final===2?1:0);
+  }
+});

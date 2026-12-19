@@ -148,6 +148,19 @@ node scripts/sync.mjs --branch main
 | 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session |
 | 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
 | 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
+| 追蹤 macOS ARM64 排隊與容量取消 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 ci-watch.mjs，預設唯讀 |
+| 比較兩次健檢並輸出 JSON 或 Markdown | [agent-roster](skills/agent-roster/SKILL.md) 的 report --before |
+
+## 雙端會話驗證
+
+在可信任的原始碼根目錄執行 `node scripts/runtime-smoke.mjs --offline claude` 或將最後一項改成 `codex`。離線模式只檢查隔離副本和合成資料。需要實際會話時，先確認已登入並同意使用模型服務及額度，再分別執行下列命令。
+
+```sh
+node scripts/runtime-smoke.mjs --live claude
+node scripts/runtime-smoke.mjs --live codex
+```
+
+Claude Code 透過臨時插件載入，Codex 透過專案 .agents/skills 載入。兩端只在測試副本加入一次性指令，驗證工具實際執行 agent-roster report 且輸出符合預期。測試不安裝插件，也不涵蓋正式 marketplace 安裝狀態或所有技能。會話可能傳送技能說明及合成資料至模型服務。請勿在副本中放入私人資料。未取得工具證據時回傳非零，請檢查登入、CLI 版本和沙箱支援。
 
 ## 驗證與發布
 

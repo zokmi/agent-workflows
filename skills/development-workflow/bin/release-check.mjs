@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { git } from './git.mjs';
+import { verifyJobs } from './ci-jobs.mjs';
 import { manifests } from './release-manifests.mjs';
 
 const next = { develop: 'merge-develop', main: 'merge-main', tag: 'push-tag', published: 'verify-assets' };
@@ -59,8 +60,7 @@ function check(stage, version, reviewed, runId, prNumber) {
   for (const file of manifests) {
     if (JSON.parse(git('show', sha + ':' + file)).version !== version.slice(1)) blockers.push(file);
   }
-  const required = ['verify-claude', ...['verify', 'verify-core'].flatMap(job =>
-    ['ubuntu', 'macos', 'windows'].map(os => job + ' (' + os + '-latest)'))];
+  const required = [...verifyJobs];
   if (tag) required.push('release');
   if (run.status !== 'completed' || run.conclusion !== 'success' || !Array.isArray(jobs) ||
       required.some(name => jobs.filter(job => job.name === name).length !== 1 ||
