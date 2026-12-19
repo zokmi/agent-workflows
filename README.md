@@ -50,12 +50,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.19
+git switch --detach v0.2.20
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.19` 是指定版本的示例，包含全部十個技能。此版新增分支記憶分類與批次封存、會話審查能力配對、工作樹與發布檢查及插件版本健檢。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.20` 是指定版本的示例，包含全部十個技能。此版改善 .NET 格式檢查重試與共用審查流程，新增 macOS ARM64 CI 容量追蹤、健檢報告差異比對及雙端會話驗證。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
