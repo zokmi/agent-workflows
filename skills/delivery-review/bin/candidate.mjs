@@ -6,6 +6,8 @@ try {
   const flags = new Set();
   let expected;
   let capabilities;
+  let session;
+  const allowed = new Set();
   let verify = false;
   let proofs;
   while (args.length) {
@@ -16,6 +18,13 @@ try {
     } else if (arg === '--capabilities' && !capabilities) {
       capabilities = args.shift();
       if (!capabilities || capabilities.startsWith('-')) throw new Error('缺少能力清單');
+    } else if (arg === '--session' && !session) {
+      session = args.shift();
+      if (!session || (session !== '-' && session.startsWith('-'))) throw new Error('缺少會話清單');
+    } else if (arg === '--allow-auditor') {
+      const review = args.shift();
+      if (!['code-review', 'security-review'].includes(review)) throw new Error('替代範圍錯誤');
+      allowed.add(review);
     } else if (arg === '--record' && expected && !verify) {
       proofs = args.splice(0);
     } else if (arg === '--verify' && !verify) verify = true;
@@ -23,9 +32,10 @@ try {
     else throw new Error('參數錯誤');
   }
   if (!base || base.startsWith('-')) throw new Error('缺少基準');
-  if (capabilities && (proofs || verify)) throw new Error('能力規劃與證據操作須分開');
+  if ((session && capabilities) || (allowed.size && !session)) throw new Error('須單獨使用會話清單');
+  if ((session || capabilities) && (proofs || verify)) throw new Error('能力規劃與證據操作須分開');
   const result = snapshot(base, flags);
-  if (capabilities) result.plan = reviewPlan(result.reviews, capabilities);
+  if (capabilities || session) result.plan = reviewPlan(result.reviews, capabilities, session, allowed);
   if ((expected && result.fingerprint !== expected) || (verify && !verified(process.cwd(), result))) {
     process.exitCode = 1;
   } else if (proofs) record(base, flags, result, proofs);

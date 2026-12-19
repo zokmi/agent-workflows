@@ -111,3 +111,17 @@ test('分支及額外風險決定審查，拒絕未知參數', t => {
   assert.deepEqual(review().reviews, ['code-review', 'security-review']);
   assert.throws(() => review('--typo'), { status: 2 });
 });
+
+test('會話能力自動配對別名，逐項授權替代且不採用專案自薦', t => {
+  const { review, write } = fixture(t);
+  write('session.txt', '/readonly-auditor\nagent-workflows:iso27001-secure-code-review\nsecurity-review:security-review');
+  const args = ['--feature', '--session', 'session.txt'];
+  assert.deepEqual(review(...args).plan.map(r => r.route), ['pending', 'native', 'native']);
+  const result = review(...args, '--allow-auditor', 'code-review');
+  assert.equal(result.plan[0].route, 'equivalent');
+  assert.equal(result.plan[0].provider, 'readonly-auditor');
+  assert.throws(() => review(...args, '--allow-auditor', 'sql-migration-review'));
+  assert.throws(() => review(...args, '--verify'));
+  write('session.txt', 'readonly-auditor=code-review');
+  assert.throws(() => review(...args));
+});

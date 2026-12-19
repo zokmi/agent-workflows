@@ -206,3 +206,33 @@ test('明示記憶也被匯入時仍查短名與停用路徑，家目錄兼專�
   assert.deepEqual(report.codex.duplicateHooks, []);
   assert.deepEqual(report.claude.duplicateHooks, [{ event: 'Stop', count: 2 }]);
 });
+
+test('版本健檢分開發布、安裝、停用與會話，不能用快取冒充已載入', t => {
+  const home = mkdtempSync(join(tmpdir(), 'health-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude/settings.json'), JSON.stringify({ enabledPlugins: { 'demo@m': false } }));
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: {
+    'demo@m': [{ installPath: home, scope: 'user', version: '1.0.0' }],
+  } }));
+  const runtime = [{ name: 'demo', marketplaceName: 'm', enabled: true, version: '2.0.0' }];
+  const versions = { 'demo@m': { released: 'v2.0.0', codex: '1.0.0' } };
+  const result = compare({ home, runtime, versions }).health['demo@m'];
+  assert.equal(result.released, '2.0.0');
+  assert.deepEqual(result.claude.issues, ['disabled', 'version', 'session-unknown']);
+  assert.deepEqual(result.codex.issues, ['cache', 'restart']);
+  assert.equal(result.codex.loaded, '1.0.0');
+  const file = join(home, 'versions.json');
+  writeFileSync(file, JSON.stringify(versions));
+  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
+  const report = JSON.parse(execFileSync(process.execPath, [cli, 'compare', '--home', home, '--versions', file]));
+  assert.ok(report.health['demo@m'].codex.issues.includes('installation-unknown'));
+  assert.ok(!report.health['demo@m'].codex.issues.includes('restart'));
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: {
+    'demo@m': [{ installPath: home, scope: 'user' }],
+  } }));
+  const noVersion = compare({ home, runtime: [{ ...runtime[0], version: null }], versions });
+  assert.deepEqual(noVersion.health['demo@m'].codex.issues, ['version-unknown']);
+  assert.deepEqual(noVersion.health['demo@m'].claude.issues, ['disabled', 'version-unknown', 'session-unknown']);
+  assert.throws(() => compare({ home, versions: { 'demo@m': { released: 'PRIVATE path' } } }));
+});

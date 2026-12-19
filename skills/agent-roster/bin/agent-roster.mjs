@@ -18,7 +18,7 @@ const usage = `用法：
   agent-roster install <候選檔> <目的地> [--overwrite]
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
-  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--codex-plugins <JSON>] [--memory <Markdown>…]
+  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--codex-plugins <JSON>] [--memory <Markdown>…] [--versions <JSON>]
   agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
   agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
@@ -69,7 +69,7 @@ function readRuntime(file) {
 /** 解析 detect 與 audit 共用的選項。 @param {string[]} args */
 function scanOptions(args, comparison = false) {
   const { values } = parseArgs({ args, options: {
-    ...(comparison ? { 'codex-plugins': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
+    ...(comparison ? { versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
     agent: { type: 'string', default: 'claude' }, home: { type: 'string' }, project: { type: 'string' },
     available: { type: 'string' }, file: { type: 'string', multiple: true },
   } });
@@ -78,7 +78,12 @@ function scanOptions(args, comparison = false) {
   const available = values.available ? readFileSync(values.available, 'utf8').split(/[\r\n,]+/).map((name) => name.trim().replace(/^\//, '')).filter(Boolean) : [];
   const runtime = values['codex-plugins'] ? readRuntime(values['codex-plugins']) : undefined;
   if (values['codex-plugins'] && !Array.isArray(runtime)) throw new Error('需要 codex plugin list --json 的 installed 清單');
-  return { runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
+  let versions;
+  if (values.versions) {
+    try { versions = JSON.parse(readFileSync(values.versions, 'utf8').replace(/^\uFEFF/, '')); }
+    catch { throw new Error('版本證據無法讀取'); }
+  }
+  return { versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
 }
 
 /** 執行子命令並回傳退出碼。 @param {string[]} argv */

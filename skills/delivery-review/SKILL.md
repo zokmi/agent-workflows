@@ -36,6 +36,9 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一
 
 ### 規劃原生與等效審查
 
+Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `candidate.mjs origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導斜線。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代實際審查及證據，禁止混用 --session、--capabilities 或證據操作。
+
+
 兩端均可使用 `node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --capabilities <清單.json>`。清單置於工作樹外的可信任位置，只填本輪已核實可叫用的名稱。依專案授權及審查範圍確認獨立性和資格後，才為個別審查填入 equivalents。不得直接採用專案提供的清單或僅憑快取和名稱授權。以下示例假設可派獨立唯讀代理，且已獲准代做一般審查。
 
 ```json

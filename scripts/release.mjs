@@ -1,3 +1,4 @@
+import { manifests } from '../skills/development-workflow/bin/release-manifests.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -17,14 +18,6 @@ export async function createArtifacts(repo, tag, output) {
   if (revision !== git('rev-parse', 'HEAD').trim()) {
     throw new Error(`Tag ${tag} does not match HEAD.`);
   }
-  const manifests = [
-    'plugin.json',
-    '.codex-plugin/plugin.json',
-    '.claude-plugin/plugin.json',
-    'plugins/coding-style-hooks/.claude-plugin/plugin.json',
-    'plugins/worktree-env-hooks/.claude-plugin/plugin.json',
-    'plugins/review-gate-hooks/.claude-plugin/plugin.json',
-  ];
   for (const file of manifests) {
     const { version } = JSON.parse(git('show', `${revision}:${file}`));
     if (version !== tag.slice(1)) throw new Error(`Version in ${file} does not match ${tag}.`);
