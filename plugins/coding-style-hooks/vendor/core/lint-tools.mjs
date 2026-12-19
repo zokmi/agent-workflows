@@ -156,11 +156,30 @@ export function lintDotnet({files,root,run=runTool,allowRestore=false,omissions}
       const directory = realpathSync.native(group.dir);
       const project = join(directory, relative(group.dir, group.entry));
       const args = ['format','style',project,...(allowRestore ? [] : ['--no-restore']),'--verify-no-changes','--severity','info','--include',...group.files.map(f=>relative(group.dir,f)),'--report',temp];
-      const response = run('dotnet',args,{cwd:directory,timeoutMs:120000});
+      const started = Date.now();
+      let reportDir = temp;
+      let response = run('dotnet',args,{cwd:directory,timeoutMs:120000});
+      // 僅隔離快照已獲准還原。保留首次錯誤，分開重驗並沿用同一組時間上限。
+      if (allowRestore && response.outcome==='exited' && response.exitCode===4) {
+        result.notices.push(failed('dotnet format style 首次執行',response));
+        const remaining = () => 120000 - (Date.now() - started);
+        const budget = remaining();
+        if (budget <= 0) { result.notices.push('未剩餘還原時間。'); continue; }
+        const restore = run('dotnet',['restore',project,'--disable-parallel'],{cwd:directory,timeoutMs:budget});
+        if (restore.outcome!=='exited' || restore.exitCode!==0) {
+          result.notices.push(failed('dotnet restore',restore)); continue;
+        }
+        const timeoutMs = remaining();
+        if (timeoutMs <= 0) { result.notices.push('未剩餘重驗時間。'); continue; }
+        reportDir = mkdtempSync(join(temp,'retry-'));
+        args[args.length-1] = reportDir;
+        args.splice(3,0,'--no-restore');
+        response = run('dotnet',args,{cwd:directory,timeoutMs});
+      }
       if (response.outcome!=='exited' || ![0,2].includes(response.exitCode??-1)) {
         result.notices.push(failed('dotnet format style',response)); continue;
       }
-      const report = scopedFile(temp,'format-report.json');
+      const report = scopedFile(reportDir,'format-report.json');
       if (!report) {
         if (response.exitCode===0) result.files.push(...group.files.map(f=>normalizeGlobPath(relative(root,f))));
         else result.notices.push('dotnet format 缺少報告，無法判讀 IDE1006 等診斷。');

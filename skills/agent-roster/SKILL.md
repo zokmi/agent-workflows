@@ -120,3 +120,9 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 ```
 
 逐端核對 health 的 installed、state、loaded 和 issues。version 表示安裝與發布不符，disabled 表示停用，cache 表示 Codex 安裝與快取不符，restart 表示會話與安裝或啟用狀態不符。unknown、unlisted、installation-unknown、version-unknown、session-unknown 均須補證據。多來源插件分開查，重新開啟會話後再核對。
+
+## 健檢報告與差異
+
+將 compare 的 JSON 透過標準輸入交給同一 CLI 的 `report - --format markdown`，或以 `report <本次檔案> --before <上次檔案> --format json` 比較。接受 compare JSON 及本工具輸出的 JSON、Markdown（須保留結尾資料區）。只讀本機授權檔案，報告保存於工作樹外。兩次須用相同家目錄、專案、清單來源、記憶選取和順序。工具核對插件清單來源、記憶數量和版本健檢對象，其他範圍須自行核對。
+
+以平台、類別和短碼比對。current 表示單次快照，added、removed、changed、unchanged 分別為新增、未再出現、數量變化與持續。同名技能與插件計算來源數，Hook 依事件彙總註冊數，記憶依序號和行號定位。未再出現可能源於掃描範圍或行號改變，仍須回原始健檢核實。短碼只供對照，報告仍屬私人資料。
