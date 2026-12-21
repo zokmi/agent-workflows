@@ -10,6 +10,8 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 
 可用 `--git-commit` 核對本機 Git 來源，以 `history` 查看私人版本，並用 `rollback --version <digest>` 回復已啟用的副本。回復不改動原始文件。
 
+使用 `doctor` 健檢來源、歷史與兩端副本。`suggest` 依本機記憶清單提供轉換建議。`backup`、`restore` 依範圍搬移私人技能與版本，寫入須核對預覽雜湊。詳見[管理指引](skills/custom-skills/SKILL.md)。
+
 ## 兩端共用規範
 
 v0.2.15 新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。

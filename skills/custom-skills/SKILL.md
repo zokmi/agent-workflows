@@ -1,6 +1,6 @@
 ---
 name: custom-skills
-description: 在 Claude Code 和 Codex 登記、驗證、啟用、同步或停用個人和專案自訂技能，隔離正式插件與私人經驗。
+description: 在 Claude Code 和 Codex 管理、健檢、備份或還原私人技能，檢查版本漂移和同名衝突，從本機記憶清單找出可轉為技能的候選。
 ---
 
 # 自訂技能管理
@@ -32,6 +32,44 @@ node bin/custom-skills.mjs disable <技能名稱> --project <專案絕對路徑>
 - sync 重新驗證並接受目前來源版本，只更新已啟用端。未啟用時只更新登記的雜湊。來源內容變動後先審閱並 sync，再 enable。disable 移除指定端未修改的受管副本，保留來源和登記。
 - 不覆蓋既有同名目錄或變更過的副本。部分副本本機有修改時，先另存並人工整併。更新會先檢查各端，失敗時嘗試還原。若程序中斷，先保留代理目錄內的 .custom- 暫存和 config.json.lock，核對原件及程序狀態再處理。
 - 結束碼 0 表示成功，1 表示衝突，2 表示輸入、設定或檔案錯誤。--home 僅用於受信任的隔離測試根目錄，不接受專案提供的替代家目錄。
+
+## 唯讀健檢與經驗建議
+
+```sh
+node bin/custom-skills.mjs doctor
+node bin/custom-skills.mjs doctor --agent codex --project <專案絕對路徑> --codex-available <會話清單>
+node bin/custom-skills.mjs suggest <本機記憶清單.json>
+```
+
+- doctor 預設逐一檢查所有已登記的範圍與代理。可用 --project 或 --agent 縮小範圍，來源與歷史為共用檢查。index 對應 list 中自 1 起的順序。檢查依本機資料與提供的會話清單，sessionChecks 表示已提供的端。發現問題時保留 JSON 並以 1 結束，不修復或刪除任何檔案。
+- source-missing、source-invalid、source-changed 請先核對來源。copy-missing、copy-changed、copy-invalid 先保存副本再人工比對。version-skew 表示目前端與核准版不同，可能是刻意回復。history-missing 或 history-invalid 要先核對舊版本。name-conflict 或 reserved-name 先辨識同名項目的來源。不要因診斷結果自動同步。
+- suggest 只讀取指定的 UTF-8 JSON 清單，最多 512 KiB。records 每筆需要 project、file、status、skillsMatching，另可附 topic。file 為檔名，不接受路徑。範例如下。
+
+```json
+{"records":[
+  {"project":"alpha","file":"worktree-port.md","status":"待確認","skillsMatching":[]},
+  {"project":"beta","file":"worktree-cleanup.md","status":"待確認","skillsMatching":[]}
+]}
+```
+
+只處理「待確認」，排除索引、分支紀錄、重複項與常見敏感檔名。依檔名主題及既有技能標記分組，至少兩筆才列出。records 是自 1 起的輸入序號。多專案標記 personal，單專案標記 project。review-existing 先核對既有技能，review-new 先比對正式插件與私人技能。這些都是線索，不能證明內容可重用。不得傳送私人正文、批次轉換或沿用過往授權。取得使用者同意後才另行整理、審閱及登記。兩個唯讀命令都拒絕 --apply。
+
+## 私人技能備份與還原
+
+每次處理一個完整範圍，省略 --project 只涵蓋使用者技能。各專案須分別備份，還原專案時明確指定新裝置的專案根。不能用 --agent 分割。檔案為本機 JSON 絕對路徑，請選既有的私人備份目錄。內容為明文，含已核准的 Markdown 和歷史版本，最多 32 MiB。請置於受保護的儲存位置，勿提交至 Git、上傳或貼進對話。
+
+```sh
+node bin/custom-skills.mjs backup <新檔絕對路徑.json>
+node bin/custom-skills.mjs backup <新檔絕對路徑.json> --expect <預覽的digest> --apply
+node bin/custom-skills.mjs restore <備份絕對路徑.json>
+node bin/custom-skills.mjs restore <備份絕對路徑.json> --expect <備份時保存的digest> --apply
+node bin/custom-skills.mjs doctor
+```
+
+1. 先用 doctor 核對來源、歷史與兩端。來源及受管副本須符合登記版本。保留各端原本的停用、啟用及回復狀態。備份不包含記憶原文庫、設定檔、外部連結目標或 Git 倉庫。來源內文可能自行提及私人資訊，請先審閱。
+2. 獨立保存備份的 SHA-256。還原前核對來源可信度、雜湊、目標範圍及啟用清單。不可只靠陌生備份自己提供的雜湊。兩端可用清單參數同 enable。預覽及寫入使用相同參數。還原會建立原先已啟用的副本，開新會話前先檢查內容。
+3. 還原至新範圍，來源重建於 ~/.agent-workflows/restored/ 下，實際位置由 list 查詢。只共用內容相符的歷史快照，遇同名登記、來源或目標即停止。Git 提交紀錄保留，後續 Git 同步仍需在可信本機工作樹核對提交。檔案內引用的外部記憶索引和裝置路徑須另行核對。
+4. 寫入失敗會嘗試撤回本批副本。程序中斷時保留 .custom- 暫存及鎖檔，先核對設定與檔案，不要直接重跑或刪除。
 
 ## 私人版本與 Git 來源
 
