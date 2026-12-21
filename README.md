@@ -164,6 +164,8 @@ node scripts/sync.mjs --branch main
 | 分開核對技能停用、會話列名、自動及手動呼叫結果 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --skill-checks |
 | 逐端逐項核對審查人選、授權、獨立性及唯讀條件 | [agent-roster](skills/agent-roster/SKILL.md) 和 [delivery-review](skills/delivery-review/SKILL.md) 的 --reviewers |
 | 預覽記憶增量、另存新版並追蹤改名後的同一筆記憶 | [custom-skills](skills/custom-skills/SKILL.md) 的 memory-update 和 [agent-roster](skills/agent-roster/SKILL.md) 的 compare --memory-index |
+| 跨市集同名插件、完整技能目錄差異、記憶誤判過濾與重複規則來源 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare |
+| 核對私人案例索引漏列、過期及封存後異動 | [custom-skills](skills/custom-skills/SKILL.md) 的 case-check |
 | 比對兩端審查能力、唯一短名與歧義 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --claude-available 和 --available |
 | 比較兩次健檢並輸出 JSON 或 Markdown | [agent-roster](skills/agent-roster/SKILL.md) 的 report --before |
 

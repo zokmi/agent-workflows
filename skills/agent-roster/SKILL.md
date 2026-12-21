@@ -148,6 +148,15 @@ node bin/agent-roster.mjs compare --claude-available claude.txt --available code
 
 先用 [custom-skills](../custom-skills/SKILL.md) 的 memory-update 核對清單。經授權後，使用 `compare --memory-index <清單.json> --memory-root <projects絕對路徑>` 代替 --memory。根目錄須在家目錄或專案內。只掃描清單內未標為 missing 的記憶，逐檔核對 SHA-256，不符即停止。memoryId 沿用清單 identity，memory 仍是本次選取序號。兩次用相同家目錄、專案、根目錄及專案代碼集合，report 即可比對新增、移除、改名或重排後的清單。舊序號報告不可混用，請先建立清單模式基準。
 
+## 來源、技能資源及重複規則
+
+兩端用同一個 `compare`。提供 --codex-plugins 的安裝快照，並在獲准比較本機記憶後使用 --memory-index 或 --memory。原始報告僅在本機保存。
+
+- marketplaceGroups 依插件短名跨 marketplace 群組。sources 分列平台、完整 ID、狀態和版本。duplicateAgents 表示同端同時啟用，versionMismatch 只比較已啟用的已知版本，證據不足為 null。不同來源同名未必是同一產品。
+- resourceGroups 比對已啟用且同短名或說明內容相同的技能目錄。以相對路徑、執行位、原始位元組核對 SKILL.md、scripts、references、assets、bin、lib 及其他檔案。differences 列出相異類別。identical 表示本機目錄一致，different 表示有差異。遇連結、不可讀、超過 20 層、2048 項或 64 MiB 時標為 unknown。舊欄位 identicalSkills 只比較說明檔。外部依賴及實際權限仍須人工核對，不自動刪除或停用。
+- overlap.ruleSources 按優先順序區分已知插件技能文件 pluginDocs、其餘技能文件 skillDocs、全部位於 workflow-config 管理標記內的 managed 及其他 manual。管理標記是來源線索，完整性請另用 workflow-config 核實。納入已啟用插件的 SKILL.md 後請重建重複行數基準。
+- memoryFindings 略過程式碼圍欄、常見歷史敘述、CLI 旗標、常見原生工具及未登記的程式識別字。明確的 $ 或 / 引用仍依目標平台核對。遇混合語境或不同拼法須回原文確認。
+
 ## 插件版本健檢
 
 兩端均可在 compare 加 `--versions <可信任的 JSON 檔>`，並傳入 `--codex-plugins` 的 CLI 安裝快照。以完整插件 ID 為鍵。released 填已核實的正式版，claude、codex 只填各自本次會話實際載入的版本，無法確認就省略。不可把快取或設定當成會話證據。

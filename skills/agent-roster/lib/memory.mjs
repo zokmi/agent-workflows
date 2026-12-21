@@ -7,10 +7,23 @@ export function memoryScanner(inventory, codex, available, disabled, plugins, ru
   /** 僅回報檔案參數序號、行號及分類，避免輸出私有識別字。 */
   return function scan(text, memory) {
     const findings = [];
+    let fence = '';
     for (const [index, raw] of text.split(/\r?\n/).entries()) {
       const line = index + 1;
+      const marker = /^\s*(`{3,}|~{3,})/.exec(raw)?.[1];
+      if (marker) {
+        if (!fence) fence = marker;
+        else if (marker.startsWith(fence)) fence = '';
+        continue;
+      }
+      if (fence || (/曾使用|曾經|歷史(?:紀錄|路徑|案例)|過去使用|已移除|已棄用|previously used|deprecated/i.test(raw) &&
+          !/目前|改用|現在|仍須|仍需|now use/i.test(raw))) continue;
       if (/工具|技能|子代理|叫用|tool|skill|agent|`[$/]/i.test(raw)) {
         for (const [, prefix, name] of raw.matchAll(/`([$/]?)([\w-]+(?::[\w-]+)?)`/g)) {
+          if (name.startsWith('-')) continue;
+          if (!prefix && !name.includes(':') &&
+              (/^(Read|Write|Edit|Bash|Grep|Glob|Task|Agent|WebFetch|WebSearch|TodoWrite|exec_command|apply_patch|git|npm|node|npx|gh)$/.test(name) ||
+               (/[a-z][A-Z]|_/.test(name) && !names.claude.known.has(name) && !names.codex.known.has(name)))) continue;
           for (const agent of prefix === '$' ? ['codex'] : prefix === '/' ? ['claude'] : ['claude', 'codex']) {
             const { status: match } = names[agent].resolve(name);
             if (match === 'ok' || match === 'builtin') continue;
