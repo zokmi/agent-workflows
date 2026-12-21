@@ -1,10 +1,12 @@
+import { skillHealth } from './capabilities.mjs';
 import { join } from 'node:path';
 import { createReader } from './fs-guard.mjs';
 import { cacheEntries, codexCopies, hookGroups, duplicates, ruleOverlap, runtimePlugins } from './overlap.mjs';
+import { indexedMemories, verifiedText } from './memory-index.mjs';
 import { memoryScanner } from './memory.mjs';
 import { pathKey, realRoot } from './paths.mjs';
 import { detect } from './inventory.mjs';
-import { auditorReviews, reviewRoutes } from './review-routes.mjs';
+import { auditorReviews, checkedRoutes } from './review-routes.mjs';
 import { audit, discoverFiles } from './workflow-audit.mjs';
 
 /** 只認明確插件表和布林值。遇到多行字串停止解析，避免將內容當作設定。 */
@@ -46,7 +48,7 @@ function summarize(files, inventory, settings, available) {
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available, claudeAvailable, runtime, versions, memory = [] }) {
+export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
   const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
@@ -69,7 +71,7 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
     const actual = listed.get(id);
     const runtimeState = !runtime ? 'unknown' : actual ? state(actual.enabled) : 'unlisted';
     const entries = (actual?.enabled ?? states.get(id)) ? cacheEntries(home, id) : [];
-    cache.set(id, entries);
+    cache.set(id, actual && !actual.enabled && actual.version ? cacheEntries(home, id) : entries);
     const candidates = [...new Set(entries.map(entry => entry.version))].sort();
     const versions = runtime ? (actual?.enabled && actual.version ? [actual.version] : []) : candidates;
     return [id, {
@@ -91,9 +93,14 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
   Object.assign(a, duplicates(inventory.plugins.filter(plugin => plugin.enabled).map(plugin => plugin.id), inventory.items));
   // 原引用仍列為停用或缺少，另列可人工核准的替代人選。
   const b = summarize(policies, codexInventory, hooks, available);
+  const copies = [...codexInventory.items, ...codexCopies(home, cache, listed)];
+  a.skillHealth = skillHealth('claude',inventory.items,claudeAvailable,skillChecks,a.disabledSkills,configs);
+  b.skillHealth = skillHealth('codex',copies,available,skillChecks);
   const auditor = inventory.items.some(item => item.enabled && item.type === 'agent' && item.name === 'readonly-auditor');
   for (const [report, names] of [[a, claudeAvailable], [b, available]]) {
-    if (names) report.reviewPlan = reviewRoutes(names);
+    if (names || reviewers!==undefined) report.reviewPlan = checkedRoutes(names ?? [],{
+      agent:report===a?'claude':'codex',reviewers,health:report.skillHealth,
+    });
     const candidates = names ? report.reviewPlan.filter(row => row.candidate).map(row => row.review)
       : report === a && auditor ? auditorReviews : [];
     report.reviewAlternatives = [...new Set(report.findings.map(item => item.ref))]
@@ -101,13 +108,18 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
       .map(review => ({ review, provider: 'readonly-auditor', requiresApproval: true }));
   }
   const enabled = runtime ? [...listed.keys()].filter(id => listed.get(id).enabled) : [...states.keys()].filter(id => states.get(id));
-  Object.assign(b, duplicates(enabled, [...codexInventory.items, ...codexCopies(home, cache, listed)]));
+  Object.assign(b, duplicates(enabled, copies));
   b.pluginSource = runtime ? 'installed' : 'config';
   const scan = memoryScanner(inventory, codexInventory, available, a.disabledSkills, plugins, runtime, claudeAvailable);
   const memoryFindings = [];
-  const overlap = ruleOverlap(home, project, memory, [...docs, ...policies], (text, index) => {
-    for (const finding of scan(text, index)) memoryFindings.push(finding);
-  });
+  const index = memoryIndex ? indexedMemories(memoryIndex,memoryRoot,home,project) : null;
+  const overlap = ruleOverlap(home, project, index?.paths ?? memory, [...docs, ...policies], (text, n) => {
+    for (const finding of scan(text, n)) {
+      if (index) finding.memoryId = index.selected[n-1].identity;
+      memoryFindings.push(finding);
+    }
+  },index && ((file,i)=>verifiedText(file,index.selected[i])));
+  if (index) overlap.memoryScope = index.scope;
   return {
     plugins, claude: a, codex: b, overlap, memoryFindings,
     ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),

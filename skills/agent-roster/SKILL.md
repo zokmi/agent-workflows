@@ -104,14 +104,49 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 當一般或資安審查引用缺失或停用，且存在 readonly-auditor 時，`reviewAlternatives` 會列出待核准的人選。Claude 提供 --claude-available 時只採本輪清單，省略時只提示磁碟上已啟用的代理，Codex 只接受 --available 的明示清單。保留原 findings，另依 [交付審查](../delivery-review/SKILL.md) 核實可用能力、授權與證據。
 
+### 核對停用與實際呼叫
+
+在 Claude Code 與 Codex 各取本輪清單。對要檢查的技能，用隔離的測試資料分開驗證自動選用、手動指定。只在獲授權的環境使用無副作用的測試技能，核對是否真的執行或被拒絕。不可上傳私人正文、嘗試繞過限制或執行業務操作。僅看到名稱、沒有選用或無法確認時填 unknown。將觀測結果放在工作樹外的本機 JSON 檔，不含命令或對話。
+
+```json
+[
+  {"agent":"claude","name":"sample:demo","automatic":"blocked","manual":"allowed"},
+  {"agent":"codex","name":"sample:demo","automatic":"unknown"}
+]
+```
+
+```sh
+node bin/agent-roster.mjs compare --claude-available claude.txt --available codex.txt --skill-checks checks.json
+```
+
+- `skillHealth` 列出實測、停用及 Claude 明示拒絕的名稱。installed 只表示盤點找到技能檔，Codex 插件需另給 --codex-plugins 且版本與快取吻合。disabled 表示 off 或相符的檔案來源皆停用，denied 只辨識 Claude 的精確 `permissions.deny` 規則 `Skill(完整名)`，不推測萬用字元、政策或內建能力。listed 依當輪完整名稱，未給清單為 null。
+- automatic、manual 各自只接受 allowed、blocked、unknown，省略即未知。off-listed、automatic-allowed、manual-allowed 分別提醒停用後仍列名、自動或手動仍可執行。automatic-unverified 需補驗證。更改設定後開新會話重測，切勿重用先前會話結果。CLI 只匯入觀測，不發起模型呼叫。
+
+### 核對等效審查人選
+
+同一指令可加 `--reviewers reviewers.json`。每端、每項僅一位候選人，provider 填當輪清單中的確切名稱。分別核實專案或使用者已授權該項、能力適任、未參與實作及工具唯讀。以下為合成範例。
+
+```json
+[
+  {"agent":"claude","review":"code-review","provider":"readonly-auditor","authorized":true,"qualified":true,"independent":true,"readOnly":true},
+  {"agent":"codex","review":"security-review","provider":"team:security","authorized":true,"qualified":true,"independent":true,"readOnly":true}
+]
+```
+
+`reviewPlan` 優先採原生能力。替代僅限 code-review 和 security-review，任何條件不明、清單缺項、名稱有歧義或已辨識為停用、拒絕、自動呼叫被擋時維持 pending。equivalent 只表示依輸入可規劃人選，仍要依 delivery-review 逐項明示授權、執行並保存報告。
+
 ### 補充安裝與記憶證據
 
 在任一端可執行 `codex plugin list --json | node "<本技能目錄>/bin/agent-roster.mjs" compare --codex-plugins -`。也可指定已取得的 UTF-8 JSON 檔，勿上傳原檔。無清單時 `pluginSource=config`，提供時為 `installed`，只採用 installed 中的名稱、來源名、版本及啟用狀態。此時 `runtime` 為 CLI 安裝快照，stateMismatch 優先用快照，已提供快照但缺列時 runtimeState 為 unlisted、stateMismatch 為 null，versionMismatch 改比兩端已啟用安裝版本，cacheMismatch 標示本機找不到對應版本。仍須用 --available 確認會話能力。
 
 - `duplicatePlugins` 列同端啟用的同名多來源，`disabledSkills` 列 Claude 合併後的 off 覆寫，detect 和 audit 也套用完全同名覆寫。`identicalSkills` 以 SKILL.md 去 BOM 和統一換行後的 SHA-256 比對，含 Codex 個人 .codex/skills 與安裝快照吻合的預設 skills 快取。腳本或資源可能不同，不能據此刪除。
 - `duplicateHooks` 核對同事件、matcher、類型、命令、args、條件及執行選項，含 Claude 已啟用插件預設 hooks/hooks.json 和內嵌宣告。`similarHooks` 另列可能相同的寫法，辨識簡單工具清單排序、引號、參數分隔、Windows 磁碟路徑及插件的 `${CLAUDE_PLUGIN_ROOT}/` 前綴。不執行命令或展開其他變數。複雜 Shell 或正規表示式須人工確認，不據此自動移除。
-- `memoryFindings` 僅對指定的 `--memory` 檢查工具、技能或子代理語境下的反引號名稱、反引號內的 `$技能`／`/插件:技能` 及兩端 plugins/cache 版本路徑。依 `memory`（參數序號自 1 起）、`line`、`agent` 定位，不輸出引用或讀取所指路徑。disabled 表示停用，outdated 表示版本不同，unlisted 表示安裝快照未列出，missing 表示非空 Codex 可用清單與盤點皆未找到，unknown 表示證據不足。以完整 `--available` 和 `--codex-plugins` 複核，歷史敘述須人工確認。
-- `overlap` 對兩端指令及技能文件去重後，計算跨文件重複長行。僅依授權重複指定 `--memory` 加入家目錄或專案內的本機 Markdown，不主動掃描記憶庫。去除首尾及合併空白，略過標題、註解開頭、程式碼圍欄與不足 20 字元的行。duplicateRuleLines、memoryRuleLines、duplicateMemoryLines 分別是文件間、記憶與文件間、記憶間的相同行數。語意重疊或相反規則仍須人工核對。
+- `memoryFindings` 僅對明示的記憶檔或記憶清單檢查工具、技能或子代理語境下的反引號名稱、反引號內的 `$技能`／`/插件:技能` 及兩端 plugins/cache 版本路徑。依 `memory`（參數序號自 1 起）、`line`、`agent` 定位，不輸出引用或讀取所指路徑。disabled 表示停用，outdated 表示版本不同，unlisted 表示安裝快照未列出，missing 表示非空 Codex 可用清單與盤點皆未找到，unknown 表示證據不足。以完整 `--available` 和 `--codex-plugins` 複核，歷史敘述須人工確認。
+- `overlap` 對兩端指令及技能文件去重後，計算跨文件重複長行。依授權指定清單或重複指定 `--memory` 加入家目錄或專案內的本機 Markdown，不主動掃描記憶庫。去除首尾及合併空白，略過標題、註解開頭、程式碼圍欄與不足 20 字元的行。duplicateRuleLines、memoryRuleLines、duplicateMemoryLines 分別是文件間、記憶與文件間、記憶間的相同行數。語意重疊或相反規則仍須人工核對。
+
+### 依穩定識別碼比對記憶
+
+先用 [custom-skills](../custom-skills/SKILL.md) 的 memory-update 核對清單。經授權後，使用 `compare --memory-index <清單.json> --memory-root <projects絕對路徑>` 代替 --memory。根目錄須在家目錄或專案內。只掃描清單內未標為 missing 的記憶，逐檔核對 SHA-256，不符即停止。memoryId 沿用清單 identity，memory 仍是本次選取序號。兩次用相同家目錄、專案、根目錄及專案代碼集合，report 即可比對新增、移除、改名或重排後的清單。舊序號報告不可混用，請先建立清單模式基準。
 
 ## 插件版本健檢
 
@@ -125,6 +160,6 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 ## 健檢報告與差異
 
-將 compare 的 JSON 透過標準輸入交給同一 CLI 的 `report - --format markdown`，或以 `report <本次檔案> --before <上次檔案> --format json` 比較。接受 compare JSON 及本工具輸出的 JSON、Markdown（須保留結尾資料區）。只讀本機授權檔案，報告保存於工作樹外。兩次須用相同家目錄、專案、清單來源、記憶選取和順序。工具核對插件清單來源、記憶數量和版本健檢對象，其他範圍須自行核對。
+將 compare 的 JSON 透過標準輸入交給同一 CLI 的 `report - --format markdown`，或以 `report <本次檔案> --before <上次檔案> --format json` 比較。接受 compare JSON 及本工具輸出的 JSON、Markdown（須保留結尾資料區）。只讀本機授權檔案，報告保存於工作樹外。使用 --memory 時兩次須用相同家目錄、專案、清單來源、記憶選取和順序。工具核對插件清單來源、記憶數量和版本健檢對象，其他範圍須自行核對。
 
-以平台、類別和短碼比對。current 表示單次快照，added、removed、changed、unchanged 分別為新增、未再出現、數量變化與持續。同名技能與插件計算來源數，Hook 依事件彙總註冊數，記憶依序號和行號定位。未再出現可能源於掃描範圍或行號改變，仍須回原始健檢核實。短碼只供對照，報告仍屬私人資料。
+以平台、類別和短碼比對。current 表示單次快照，added、removed、changed、unchanged 分別為新增、未再出現、數量變化與持續。同名技能與插件計算來源數，Hook 依事件彙總註冊數，記憶依 memoryId 或舊模式的序號加上行號定位。未再出現可能源於掃描範圍或行號改變，仍須回原始健檢核實。短碼只供對照，報告仍屬私人資料。

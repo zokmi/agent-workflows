@@ -24,7 +24,7 @@ node skills/workflow-config/bin/workflow-config.mjs compare
 node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
 ```
 
-自 v0.2.18 起，兩端都能用 `workflow-config compare` 查看受管理章節的增刪修改與 SQL 例外衝突。用 Codex 的 `$agent-roster` 或 Claude Code 的 `/agent-workflows:agent-roster` 執行 [compare](skills/agent-roster/SKILL.md)，核對完全重複與疑似等效的 Hook。只有明確指定 `--memory <Markdown>` 才檢查該記憶的工具引用與插件版本路徑。
+自 v0.2.18 起，兩端都能用 `workflow-config compare` 查看受管理章節的增刪修改與 SQL 例外衝突。用 Codex 的 `$agent-roster` 或 Claude Code 的 `/agent-workflows:agent-roster` 執行 [compare](skills/agent-roster/SKILL.md)，核對完全重複與疑似等效的 Hook。明確指定 `--memory <Markdown>` 或 `--memory-index` 搭配 `--memory-root` 才檢查該記憶的工具引用與插件版本路徑。
 
 先檢查個人指令、既有匯入和專案規範的重疊與例外。確認目標後才執行 `sync`，需要回復時先用 `rollback --backup <備份識別碼> --dry-run`。維護者更新根目錄 AGENTS.md 時須同步 skills/workflow-config/references/AGENTS.md，安裝測試會比對兩者。
 
@@ -161,6 +161,9 @@ node scripts/sync.mjs --branch main
 | 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
 | 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
 | 追蹤 macOS ARM64 排隊與容量取消 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 ci-watch.mjs，預設唯讀 |
+| 分開核對技能停用、會話列名、自動及手動呼叫結果 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --skill-checks |
+| 逐端逐項核對審查人選、授權、獨立性及唯讀條件 | [agent-roster](skills/agent-roster/SKILL.md) 和 [delivery-review](skills/delivery-review/SKILL.md) 的 --reviewers |
+| 預覽記憶增量、另存新版並追蹤改名後的同一筆記憶 | [custom-skills](skills/custom-skills/SKILL.md) 的 memory-update 和 [agent-roster](skills/agent-roster/SKILL.md) 的 compare --memory-index |
 | 比對兩端審查能力、唯一短名與歧義 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --claude-available 和 --available |
 | 比較兩次健檢並輸出 JSON 或 Markdown | [agent-roster](skills/agent-roster/SKILL.md) 的 report --before |
 
