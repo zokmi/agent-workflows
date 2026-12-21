@@ -1,3 +1,6 @@
+import { transfer } from './transfer.mjs';
+import { suggest } from './suggest.mjs';
+import { doctor } from './doctor.mjs';
 import { remember, verifyGit, versions } from './versions.mjs';
 import { homedir } from 'node:os';
 import { basename, join, dirname, isAbsolute, parse } from 'node:path';
@@ -57,12 +60,18 @@ function main() {
     version:{type:'string'},'git-commit':{type:'string'},expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
   }});
   const [action,arg] = positionals;
-  const inspect = action === 'history' || action === 'validate' || action === 'list';
+  if (action === 'suggest') {
+    if (positionals.length !== 2 || Object.keys(values).some(k=>k !== 'home')) throw new Invalid('suggest 僅接受一份清單');
+    return suggest(local(arg));
+  }
+  const portable = action === 'backup' || action === 'restore';
+  if (portable && values.agent !== undefined) throw new Invalid('備份與還原以完整使用者或專案範圍執行');
+  const inspect = action === 'doctor' || action === 'history' || action === 'validate' || action === 'list';
   const commit = values['git-commit'];
   if ((action === 'rollback') !== (values.version !== undefined) ||
       (commit !== undefined && !['sync','validate','import'].includes(action)) ||
-      !['history','rollback','list','validate','import','enable','disable','sync'].includes(action) ||
-      positionals.length !== (action === 'list' ? 1 : 2) || (inspect && values.apply) ||
+      !['backup','restore','doctor','history','rollback','list','validate','import','enable','disable','sync'].includes(action) ||
+      positionals.length !== (['doctor','list'].includes(action) ? 1 : 2) || (inspect && values.apply) ||
       (values.agent !== undefined && !Object.hasOwn(agents,values.agent))) throw new Invalid('請核對指令及參數');
   const home = root(values.home);
   const project = values.project === undefined ? null : root(values.project);
@@ -81,6 +90,18 @@ function main() {
   }
   try {
     const data = registry(path);
+    const available = {};
+    for (const side of Object.keys(agents)) {
+      const file = values[side+'-available'];
+      if (file !== undefined) available[side] = sessionNames(read(local(file)));
+    }
+    if (portable) return transfer({action,file:arg,home,project,data,core,available,apply:values.apply,
+      expect:values.expect,save:()=>save(path,data)});
+    if (action === 'doctor') {
+      const result = doctor({home,project,agent:values.agent,data,core,available});
+      if (result.findings.length) process.exitCode = 1;
+      return result;
+    }
     if (action === 'list') return {
       version:data.version,
       sources:data.sources.map(({name,path,project,agents,enabled,digest,installed}) => ({
@@ -114,11 +135,6 @@ function main() {
     }
     if (!existing || selected.some(agent => !existing.agents.includes(agent))) throw new Invalid('未登記此範圍或代理');
     if (action === 'history') return {name,project,versions:versions(existing)};
-    const available = {};
-    for (const agent of selected) {
-      const list = values[agent+'-available'];
-      available[agent] = list === undefined ? [] : sessionNames(read(local(list)));
-    }
     return publish({commit,version:values.version,expect:values.expect,available,action,home,project,selected,existing,data,apply:values.apply,save:() => save(path,data)});
   } finally {
     if (values.apply) unlinkSync(lock);

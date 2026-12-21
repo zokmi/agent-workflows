@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, join, parse, relative, resolve, sep } from 'node:path';
+import { basename, join, parse, resolve, sep } from 'node:path';
 import { isRemotePath, pathKey } from '../../agent-roster/lib/paths.mjs';
 
 /** 設定及內容錯誤只回報固定原因，避免輸出私人文件。 */
@@ -26,9 +26,9 @@ export function local(input) {
 }
 
 /** 限制單檔大小並拒絕特殊檔案、硬連結及錯誤編碼。 */
-export function read(path) {
+export function read(path,limit = 512 * 1024) {
   const info = lstatSync(local(path));
-  if (!info.isFile() || info.nlink !== 1 || info.size > 512 * 1024) throw new Invalid('檔案型別或大小不符');
+  if (!info.isFile() || info.nlink !== 1 || info.size > limit) throw new Invalid('檔案型別或大小不符');
   return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(readFileSync(path));
 }
 
@@ -51,21 +51,35 @@ const secret = /-----BEGIN [\w ]*PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-)
 
 /** 只接受主文件及 references 下的 Markdown，雜湊與安裝共用同一份讀取結果。 */
 export function snapshot(directory,name = basename(directory)) {
-  checkName(name);
-  const files = new Map();
-  let size = 0;
+  return validateFiles(name,documents(directory));
+}
+
+/** 逐檔讀取受限目錄，避免未檢查總量就載入所有文件。 */
+function* documents(directory) {
   for (const entry of readdirSync(local(directory))) {
-    if (entry === 'SKILL.md') add(entry);
+    if (entry === 'SKILL.md') yield [entry,read(join(directory,entry))];
     else if (entry === 'references') {
       const refs = readdirSync(local(join(directory,entry)));
       if (!refs.length) throw new Invalid('參考目錄不可空白');
-      for (const file of refs) {
-        if (!/^[\p{L}\p{N}_-]+\.md$/u.test(file) || /^(con|prn|aux|nul|com\d|lpt\d)\./i.test(file)) {
-          throw new Invalid('只接受 references 下的 Markdown 文件');
-        }
-        add(entry+'/'+file);
-      }
+      for (const file of refs) yield [entry+'/'+file,read(join(directory,entry,file))];
     } else throw new Invalid('來源含有未允許的檔案或目錄');
+  }
+}
+
+/** 備份與磁碟來源套用完全相同的 Markdown、相對路徑、大小及內容檢查。 */
+export function validateFiles(name,entries) {
+  checkName(name);
+  const files = new Map();
+  const paths = new Set();
+  let size = 0;
+  for (const [file,text] of entries) {
+    if (file !== 'SKILL.md' && (!/^references\/[\p{L}\p{N}_-]+\.md$/u.test(file) ||
+        /\/(con|prn|aux|nul|com\d|lpt\d)\./i.test(file))) throw new Invalid('只接受 references 下的 Markdown 文件');
+    const key = file.normalize('NFC').toLowerCase();
+    if (paths.has(key) || typeof text !== 'string' || Buffer.byteLength(text) > 512*1024 ||
+        Buffer.from(text).toString('utf8') !== text) throw new Invalid('文件重複或格式錯誤');
+    paths.add(key);
+    add(file,text);
   }
   if (!files.has('SKILL.md')) throw new Invalid('找不到 SKILL.md');
   frontmatter(files.get('SKILL.md'),name);
@@ -73,7 +87,7 @@ export function snapshot(directory,name = basename(directory)) {
     for (const [,link] of text.matchAll(/\]\(([^)]*)\)/g)) {
       if (/^(https:\/\/|#)/i.test(link)) continue;
       const target = link.split('#')[0];
-      const path = relative(directory,resolve(directory,file,'..',target)).split(sep).join('/');
+      const path = file.startsWith('references/') ? 'references/'+target : target;
       if (!/^(references\/)?[\p{L}\p{N}_-]+\.md$/u.test(target) || !files.has(path)) {
         throw new Invalid('相對連結須指向技能內已收錄的文件');
       }
@@ -83,8 +97,7 @@ export function snapshot(directory,name = basename(directory)) {
   return { name, files, digest };
 
   /** 限制總量並掃描常見機密格式與動態指令。 */
-  function add(file) {
-    const text = read(join(directory,file));
+  function add(file,text) {
     size += Buffer.byteLength(text);
     if (files.size >= 64 || size > 2*1024*1024) throw new Invalid('文件數量或總大小超限');
     if (secret.test(text) || /[\x00-\x08\x0b\x0c\x0e-\x1f]|!\s*[\x60\[]/m.test(text)) {

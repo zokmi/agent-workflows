@@ -10,6 +10,8 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 
 可用 `--git-commit` 核對本機 Git 來源，以 `history` 查看私人版本，並用 `rollback --version <digest>` 回復已啟用的副本。回復不改動原始文件。
 
+使用 `doctor` 健檢來源、歷史與兩端副本。`suggest` 依本機記憶清單提供轉換建議。`backup`、`restore` 依範圍搬移私人技能與版本，寫入須核對預覽雜湊。詳見[管理指引](skills/custom-skills/SKILL.md)。
+
 ## 兩端共用規範
 
 v0.2.15 新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。
@@ -58,12 +60,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.22
+git switch --detach v0.2.23
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.22` 是指定版本的示例，包含全部十一個技能。這一版加入 custom-skills，支援私人技能驗證、雙端選擇性啟用、Git 來源核對與版本回復。私人內容由使用者另外管理。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.23` 是指定版本的示例，包含全部十一個技能。這一版加入私人技能健檢、記憶轉換建議與跨裝置備份還原。Claude Code 和 Codex 共用同一套指令。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。

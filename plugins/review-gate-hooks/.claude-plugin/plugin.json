@@ -1,6 +1,6 @@
 {
   "name": "review-gate-hooks",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "author": { "name": "zokmi" },
   "license": "Apache-2.0",
   "description": "git commit 前核對單號與新功能分支的必做審查，git push 前確認最後一次改檔後已跑 code-review。"
