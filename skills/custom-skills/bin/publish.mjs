@@ -23,7 +23,7 @@ export function conflicts(home,existing,agent,data,available = [],present = fals
 }
 
 /** 只有已登記、內容未變且完整的副本可替換。 */
-function owned(path, name, expected) {
+export function owned(path, name, expected) {
   if (!exists(path)) return false;
   if (expected) {
     try {
