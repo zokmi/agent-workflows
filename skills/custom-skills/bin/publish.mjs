@@ -1,3 +1,4 @@
+import { remember, restore, verifyGit, versions } from './versions.mjs';
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Conflict, local, snapshot } from './source.mjs';
@@ -56,10 +57,15 @@ function cleanup(row,name) {
 }
 
 /** 明確啟用才建立新副本，sync 只更新已啟用端，停用不依賴來源仍存在。 */
-export function publish({expect,action,home,project,selected,existing,data,apply,save,available}) {
+export function publish({commit,version,expect,action,home,project,selected,existing,data,apply,save,available}) {
   const {name,installed} = existing;
   const enabled = new Set(existing.enabled);
-  const source = action === 'disable' ? null : snapshot(local(existing.path),name);
+  const source = action === 'disable' ? null : action === 'rollback'
+    ? restore(home,existing,version) : snapshot(local(existing.path),name);
+  if (action === 'sync') {
+    if (!commit && versions(existing).some(row => row.commit)) throw new Conflict('Git 來源同步須指定提交');
+    verifyGit(existing.path,source,commit);
+  }
   if (action === 'enable' && source.digest !== existing.digest) {
     throw new Conflict('來源已改動，請核對內容後明確同步新版本');
   }
@@ -93,11 +99,23 @@ export function publish({expect,action,home,project,selected,existing,data,apply
     rows.push({agent,target,expected,present,written:[]});
   }
   existing.enabled = [...enabled];
-  if (source) existing.digest = source.digest;
-  const result = {action,name,preview:!apply,digest:existing.digest,enabled:existing.enabled,
+  if (source && action !== 'rollback') existing.digest = source.digest;
+  const result = {action,name,preview:!apply,commit,digest:source?.digest ?? existing.digest,enabled:existing.enabled,
     project,agents:selected,targets:rows.map(({agent,target}) => ({agent,target})),
     changes:rows.map(row => row.agent)};
   if (!apply) return result;
+  if (source) {
+    for (const row of rows) {
+      if (!row.present) continue;
+      const previous = snapshot(row.target,name);
+      if (previous.digest !== row.expected) throw new Conflict('原副本已變動');
+      const prior = versions(existing).find(v => v.digest === row.expected);
+      remember(home,existing,previous,prior?.commit);
+    }
+    if (action === 'sync' || (action === 'enable' && !versions(existing).some(v => v.digest === source.digest))) {
+      remember(home,existing,source,commit);
+    }
+  }
   try {
     for (const row of rows) stage(row,source);
     for (const row of rows) {

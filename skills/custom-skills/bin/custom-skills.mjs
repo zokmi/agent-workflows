@@ -1,3 +1,4 @@
+import { remember, verifyGit, versions } from './versions.mjs';
 import { homedir } from 'node:os';
 import { basename, join, dirname, isAbsolute, parse } from 'node:path';
 import { lstatSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -53,18 +54,23 @@ function save(path,data) {
 function main() {
   const {values,positionals} = parseArgs({allowPositionals:true,options:{
     'claude-available':{type:'string'},'codex-available':{type:'string'},
-    expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
+    version:{type:'string'},'git-commit':{type:'string'},expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
   }});
   const [action,arg] = positionals;
-  const inspect = action === 'validate' || action === 'list';
-  if (!['list','validate','import','enable','disable','sync'].includes(action) ||
+  const inspect = action === 'history' || action === 'validate' || action === 'list';
+  const commit = values['git-commit'];
+  if ((action === 'rollback') !== (values.version !== undefined) ||
+      (commit !== undefined && !['sync','validate','import'].includes(action)) ||
+      !['history','rollback','list','validate','import','enable','disable','sync'].includes(action) ||
       positionals.length !== (action === 'list' ? 1 : 2) || (inspect && values.apply) ||
       (values.agent !== undefined && !Object.hasOwn(agents,values.agent))) throw new Invalid('請核對指令及參數');
   const home = root(values.home);
   const project = values.project === undefined ? null : root(values.project);
   if (project && pathKey(home) === pathKey(project)) throw new Invalid('專案不可等於家目錄');
   if (action === 'validate') {
-    const {name,digest,files} = snapshot(local(arg));
+    const bundle = snapshot(local(arg));
+    verifyGit(arg,bundle,commit);
+    const {name,digest,files} = bundle;
     return {name,digest,files:files.size};
   }
   const path = local(join(home,'.agent-workflows/config.json'));
@@ -90,7 +96,9 @@ function main() {
     const selected = values.agent ? [values.agent] : existing?.agents ?? Object.keys(agents);
     if (action === 'import') {
       const source = local(arg);
-      const {digest} = snapshot(source);
+      const bundle = snapshot(source);
+      verifyGit(source,bundle,commit);
+      const {digest} = bundle;
       if (existing) throw new Conflict('此範圍已登記同名技能');
       for (const base of [home,project].filter(Boolean)) {
         if (isWithin(source,['.agents','.claude','.codex'].map(folder => join(base,folder,'skills')))) {
@@ -98,16 +106,20 @@ function main() {
         }
       }
       data.sources.push({name,path:source,project,agents:selected,enabled:[],digest,installed:{}});
-      if (values.apply) save(path,data);
-      return {action,name,digest,project,agents:selected,source,preview:!values.apply};
+      if (values.apply) {
+        remember(home,data.sources.at(-1),bundle,commit);
+        save(path,data);
+      }
+      return {action,name,digest,commit,project,agents:selected,source,preview:!values.apply};
     }
     if (!existing || selected.some(agent => !existing.agents.includes(agent))) throw new Invalid('未登記此範圍或代理');
+    if (action === 'history') return {name,project,versions:versions(existing)};
     const available = {};
     for (const agent of selected) {
       const list = values[agent+'-available'];
       available[agent] = list === undefined ? [] : sessionNames(read(local(list)));
     }
-    return publish({expect:values.expect,available,action,home,project,selected,existing,data,apply:values.apply,save:() => save(path,data)});
+    return publish({commit,version:values.version,expect:values.expect,available,action,home,project,selected,existing,data,apply:values.apply,save:() => save(path,data)});
   } finally {
     if (values.apply) unlinkSync(lock);
   }

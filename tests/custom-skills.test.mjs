@@ -30,6 +30,61 @@ function fixture(t) {
   return {home,project,source,doc,put,run,ok};
 }
 
+
+test('私人歷史依範圍隔離，可在來源遺失時按版本還原並攔截竄改', t => {
+  const {home,project,source,doc,run,ok,put} = fixture(t);
+  const first = ok('import',source,'--apply').digest;
+  ok('enable','my-notes','--apply');
+  put(join(source,'SKILL.md'),doc+'new');
+  const second = ok('sync','my-notes').digest;
+  const archive = join(home,'.agent-workflows/versions',first);
+  const before = ok('list');
+  put(join(archive,'SKILL.md'),doc+'corrupt');
+  assert.equal(run('sync','my-notes','--expect',second,'--apply').status,1);
+  assert.deepEqual(ok('list'),before);
+  for (const dir of ['.claude','.agents']) {
+    assert.equal(readFileSync(join(home,dir,'skills/my-notes/SKILL.md'),'utf8'),doc);
+  }
+  rmSync(archive,{recursive:true});
+  ok('sync','my-notes','--expect',second,'--apply');
+  ok('import',source,'--project',project,'--apply');
+  assert.deepEqual(ok('history','my-notes').versions.map(v => v.digest),[first,second]);
+  assert.equal(run('rollback','my-notes','--version',first,'--project',project,'--apply').status,1);
+  rmSync(source,{recursive:true});
+  const back = ['rollback','my-notes','--version',first,'--agent','claude'];
+  assert.deepEqual(ok(...back).changes,['claude']);
+  ok(...back,'--apply');
+  assert.equal(readFileSync(join(home,'.claude/skills/my-notes/SKILL.md'),'utf8'),doc);
+  assert.equal(readFileSync(join(home,'.agents/skills/my-notes/SKILL.md'),'utf8'),doc+'new');
+  put(join(home,'.agent-workflows/versions',first,'SKILL.md'),doc+'tampered');
+  assert.equal(run('rollback','my-notes','--version',first,'--apply').status,1);
+  assert.equal(readFileSync(join(home,'.agents/skills/my-notes/SKILL.md'),'utf8'),doc+'new');
+});
+
+test('本機 Git 來源比對指定提交，拒絕未提交的變更與額外文件', t => {
+  const {source,doc,run,ok,put} = fixture(t);
+  const git = (...args) => {
+    const r = spawnSync('git',args,{cwd:dirname(source),encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    return r.stdout.trim();
+  };
+  git('init','-q');
+  git('config','core.autocrlf','false');
+  git('add','my-notes');
+  git('-c','user.email=test@example.invalid','-c','user.name=test','commit','-qm','fixture');
+  const id = git('rev-parse','HEAD');
+  const args = ['--git-commit',id];
+  assert.equal(run('import',source,'--git-commit','HEAD','--apply').status,2);
+  ok('import',source,...args,'--apply');
+  assert.equal(ok('history','my-notes').versions[0].commit,id);
+  put(join(source,'SKILL.md'),doc+'dirty');
+  assert.equal(run('sync','my-notes',...args).status,1);
+  assert.equal(run('sync','my-notes').status,1);
+  put(join(source,'SKILL.md'),doc);
+  put(join(source,'references/new.md'),'new');
+  assert.equal(run('sync','my-notes',...args).status,1);
+});
+
 test('同名技能預覽清楚區分使用者與專案目標', t => {
   const {home,source,project,ok} = fixture(t);
   for (const scope of [[],['--project',project]]) {

@@ -33,6 +33,20 @@ node bin/custom-skills.mjs disable <技能名稱> --project <專案絕對路徑>
 - 不覆蓋既有同名目錄或變更過的副本。部分副本本機有修改時，先另存並人工整併。更新會先檢查各端，失敗時嘗試還原。若程序中斷，先保留代理目錄內的 .custom- 暫存和 config.json.lock，核對原件及程序狀態再處理。
 - 結束碼 0 表示成功，1 表示衝突，2 表示輸入、設定或檔案錯誤。--home 僅用於受信任的隔離測試根目錄，不接受專案提供的替代家目錄。
 
+## 私人版本與 Git 來源
+
+- import 寫入時及每次核准 sync 時會在 `~/.agent-workflows/versions/<digest>` 保存完整 Markdown。雜湊相同的內容共用一份，個人與各專案分別記錄可用版本。這些檔案是本機明文，請保護家目錄。停用不清除歷史。若寫入中斷，未登記的版本或 .pending- 暫存可能保留在私人目錄，請核對後再處理。
+- 用 `history <技能名稱>` 取得此範圍已核准的版本。舊登記首次啟用或同步才建立歷史，無法重建已遺失的內容。使用 `rollback <技能名稱> --version <完整 digest>` 預覽回復，核對後加 `--apply`。只會替換已啟用且未被修改的受管副本，不變更來源和最新核准的 digest。用 list 查看各端 installed。再次 enable 或 sync 時會使用目前來源。
+- 可對可信任本機 Git 工作樹的技能子目錄使用 `--git-commit <完整提交 ID>`，適用 validate、import、sync。只比對指定提交內該目錄的普通文件、路徑及原始位元組，換行轉換也會造成差異。請從可信管道確認提交，內容相符無法證明作者身分。管理器不會自行 clone、fetch 或 checkout。登記過 Git 版本後，每次 sync 都要指定提交，預覽與寫入請使用相同參數。
+- 所有操作須沿用登記時的 --project。可用 --agent 限定單端回復。以下範例以個人範圍為例。
+
+```sh
+node bin/custom-skills.mjs history my-notes
+node bin/custom-skills.mjs rollback my-notes --version <digest> --agent claude
+node bin/custom-skills.mjs sync my-notes --git-commit <commit>
+node bin/custom-skills.mjs sync my-notes --git-commit <commit> --expect <digest> --apply
+```
+
 ## 支援格式
 
 只接受 UTF-8 的 SKILL.md 和選用的 references/*.md（單層）。總計最多 64 檔、2 MiB，每檔最多 512 KiB。不接受腳本、連結檔、硬連結或額外控制欄位。名稱為小寫英數與單一連字號，最多 64 字元。依序填寫 name 及單行 description，正文須有內容。可用同目錄文件連結與 HTTPS 連結。範例：

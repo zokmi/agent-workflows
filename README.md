@@ -8,6 +8,8 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 
 先以 `validate` 檢查並人工審閱，再用 `import` 登記。以 `enable`、`sync`、`disable` 管理副本。寫入需要 `--apply`。以 `--project` 指定專案根目錄，或省略以使用個人範圍。可用 `--agent claude` 或 `--agent codex` 限定單端。
 
+可用 `--git-commit` 核對本機 Git 來源，以 `history` 查看私人版本，並用 `rollback --version <digest>` 回復已啟用的副本。回復不改動原始文件。
+
 ## 兩端共用規範
 
 v0.2.15 新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。
