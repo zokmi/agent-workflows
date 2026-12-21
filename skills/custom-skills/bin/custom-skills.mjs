@@ -1,3 +1,5 @@
+import { checkup, watchCheckups } from './checkup.mjs';
+import { gitSync } from './git-sync.mjs';
 import { transfer } from './transfer.mjs';
 import { suggest } from './suggest.mjs';
 import { doctor } from './doctor.mjs';
@@ -57,12 +59,32 @@ function save(path,data) {
 function main() {
   const {values,positionals} = parseArgs({allowPositionals:true,options:{
     'claude-available':{type:'string'},'codex-available':{type:'string'},
+    days:{type:'string'},watch:{type:'boolean'},'memory-root':{type:'string'},
+    repo:{type:'string'},channel:{type:'string'},
     version:{type:'string'},'git-commit':{type:'string'},expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
   }});
   const [action,arg] = positionals;
+  const schedule = ['days','watch','memory-root'];
+  if (action === 'memory-check') {
+    const allowed = ['home','apply',...schedule];
+    if (positionals.length !== 2 || Object.keys(values).some(k=>!allowed.includes(k)) ||
+        (values.watch && !values.apply) || !/^[1-9][0-9]{0,2}$/.test(values.days ?? '7')) {
+      throw new Invalid('請核對健檢參數，持續檢查須明確啟用寫入');
+    }
+    const options = {home:root(values.home),file:local(arg),days:Number(values.days ?? 7),
+      root:values['memory-root'] === undefined ? undefined : root(values['memory-root']),apply:values.apply};
+    const report = checkup(options);
+    if (values.watch) watchCheckups(options,report,fail);
+    return report;
+  }
+  if (schedule.some(k=>Object.hasOwn(values,k))) throw new Invalid('健檢選項不可用於其他操作');
   if (action === 'suggest') {
     if (positionals.length !== 2 || Object.keys(values).some(k=>k !== 'home')) throw new Invalid('suggest 僅接受一份清單');
     return suggest(local(arg));
+  }
+  const remote = action === 'git-push' || action === 'git-pull';
+  if (remote ? (!values.repo || values.agent !== undefined) : (values.repo !== undefined || values.channel !== undefined)) {
+    throw new Invalid('同步請指定 --repo，不支援單端 Git 同步');
   }
   const portable = action === 'backup' || action === 'restore';
   if (portable && values.agent !== undefined) throw new Invalid('備份與還原以完整使用者或專案範圍執行');
@@ -70,7 +92,7 @@ function main() {
   const commit = values['git-commit'];
   if ((action === 'rollback') !== (values.version !== undefined) ||
       (commit !== undefined && !['sync','validate','import'].includes(action)) ||
-      !['backup','restore','doctor','history','rollback','list','validate','import','enable','disable','sync'].includes(action) ||
+      !['git-push','git-pull','backup','restore','doctor','history','rollback','list','validate','import','enable','disable','sync'].includes(action) ||
       positionals.length !== (['doctor','list'].includes(action) ? 1 : 2) || (inspect && values.apply) ||
       (values.agent !== undefined && !Object.hasOwn(agents,values.agent))) throw new Invalid('請核對指令及參數');
   const home = root(values.home);
@@ -114,6 +136,8 @@ function main() {
     if (core.has(name)) throw new Conflict('名稱與正式技能衝突');
     const existing = data.sources.find(s => s.name === name &&
       (s.project && pathKey(s.project)) === (project && pathKey(project)));
+    if (remote) return gitSync({action,name,home,project,repo:values.repo,channel:values.channel,existing,
+      data,available,apply:values.apply,expect:values.expect,save:()=>save(path,data)});
     const selected = values.agent ? [values.agent] : existing?.agents ?? Object.keys(agents);
     if (action === 'import') {
       const source = local(arg);
@@ -143,7 +167,10 @@ function main() {
 
 try {
   console.log(JSON.stringify(main(),null,2));
-} catch (error) {
+} catch (error) { fail(error); }
+
+/** 單次與持續健檢使用相同的去識別錯誤訊息和結束碼。 */
+function fail(error) {
   console.error(error instanceof Invalid ? error.message : '操作失敗，請核對本機來源、設定、權限及鎖定狀態');
   process.exitCode = error instanceof Conflict ? 1 : 2;
 }

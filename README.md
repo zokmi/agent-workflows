@@ -12,6 +12,8 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 
 使用 `doctor` 健檢來源、歷史與兩端副本。`suggest` 依本機記憶清單提供轉換建議。`backup`、`restore` 依範圍搬移私人技能與版本，寫入須核對預覽雜湊。詳見[管理指引](skills/custom-skills/SKILL.md)。
 
+`git-push` 和 `git-pull` 可透過私人 GitHub 或本機 bare 倉庫同步單一技能。`memory-check` 可按 UTC 日期間隔建立本機報告，搭配 `--apply --watch` 在前景持續健檢。兩端共用登記與到期紀錄，操作前請依[自訂技能管理指引](skills/custom-skills/SKILL.md)預覽並確認範圍。
+
 ## 兩端共用規範
 
 v0.2.15 新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。

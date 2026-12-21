@@ -14,7 +14,11 @@ const sensitive = /secret|credential|password|passwd|token|auth|login|account|ap
 
 /** 僅以明示清單的後設資料分組，不沿路徑讀取原文，也不產生可執行的技能。 */
 export function suggest(file) {
-  const {records} = JSON.parse(read(file));
+  return groupSuggestions(JSON.parse(read(file)).records);
+}
+
+/** 依清單主題彙整候選，讓定期健檢與單次建議使用同一份輸入。 */
+export function groupSuggestions(records) {
   if (!Array.isArray(records)) throw new Invalid('需要含 records 的記憶清單');
   const groups = new Map();
   const seen = new Set();
