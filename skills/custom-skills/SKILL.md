@@ -104,6 +104,16 @@ node bin/custom-skills.mjs memory-update <清單.json> --memory-root <projects�
 - identity 沿用既有 64 位小寫十六進位識別碼，缺少時以 NFC 正規化再轉小寫的 `project/memory/file` 計算 SHA-256。同專案舊檔消失且新舊內容摘要各自唯一吻合才承接舊身份。內容重複或改名同時改寫時分列缺少和新增。缺檔保留 missing 標記，suggest 略過。缺少舊 sha256 視同內容待核對。
 - 只在家目錄的 `.agent-workflows/inventories/` 新建私人清單，output 相對家目錄。保留未變紀錄，異動或復現的紀錄重設為待確認、清空舊技能配對與封存判斷。新版只含前版內容摘要 previous 和 records，原清單保留分支查核等歷史資料，不修改記憶或自動封存。請將新版路徑交給 suggest、memory-check 或 [agent-roster compare](../agent-roster/SKILL.md) 的 --memory-index。舊排程不會自動換檔。
 
+## 私人技能案例索引健檢
+
+先以 memory-update 取得最新清單，對新記憶人工補上 topic。兩端皆可唯讀核對每個私人技能的本機索引。前版使用上次整理索引時的清單。
+
+```sh
+node bin/custom-skills.mjs case-check <現行清單.json> --baseline <前版.json> --topic bdd --catalog <references/catalog.md>
+```
+
+每行使用 `- 專案代碼　檔名.md`。精確專案優先，舊索引使用別名時只匹配該主題唯一同名檔案。以 identity 比對前後版本，更新時清空的主題可由前版承接。unindexed、changed、archivedChanged、unverified、unclassified 是現行清單序號，依序核對漏列、異動、封存後異動、缺摘要及待分類項目。staleLines、duplicateLines、ambiguousLines 是索引行號，分別代表未匹配或缺檔、重複及無法唯一判定。僅讀三份輸入，不依索引開檔，不修改或自動同步私人技能。
+
 ## 定期記憶健檢
 
 使用 suggest 的本機 JSON 清單。預設唯讀，僅分析清單。提供 --memory-root 時，限定在明確授權的本機根目錄，逐筆核對 <專案代碼>/memory/<檔名> 的 SHA-256。每筆可增加 sha256 欄位。清單中沒有列出的專案不掃描，已列專案內的新增 Markdown 只計數。原始記憶、過期資料與私人技能都不會被修改或傳送。

@@ -136,7 +136,7 @@ export function hookGroups(configs, plugins = []) {
 }
 
 /** 限定明示的本機 Markdown，僅輸出跨文件重複的長行數。 */
-export function ruleOverlap(home, project, memory, files, scanMemory, readMemory) {
+export function ruleOverlap(home, project, memory, files, scanMemory, readMemory, pluginDocs=new Set()) {
   // discoverFiles 回傳實際路徑，指定記憶可能仍經過家目錄或專案別名。
   const logical = project ? [home, project] : [home];
   const roots = [...new Set([...logical, ...logical.map(realRoot)])];
@@ -165,16 +165,36 @@ export function ruleOverlap(home, project, memory, files, scanMemory, readMemory
         if (visited.has(id)) continue;
       }
       visited.add(id);
-      for (const line of new Set(text.split(/\r?\n/).map(line => line.trim().replace(/\s+/g, ' ')))) {
+      const distinct = new Map();
+      const skill = /[\\/]skills[\\/]/i.test(path);
+      const plugin = pluginDocs.has(id);
+      let managed = false;
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim().replace(/\s+/g, ' ');
+        if (/^<!-- workflow-config:begin sha256=[a-f0-9]{64} -->$/.test(line)) managed = true;
+        if (line==='<!-- workflow-config:end -->') managed = false;
         if (line.length < 20 || /^(#|<!--|\x60{3})/.test(line)) continue;
-        const counts = rules.get(line) ?? { docs: 0, memories: 0 };
+        // 同檔只計一次，任一次位於管理區塊外便須核對手動來源。
+        distinct.set(line,managed && distinct.get(line)!==false);
+      }
+      for (const [line,onlyManaged] of distinct) {
+        const counts = rules.get(line) ?? { docs: 0, memories: 0, managed: 0, skill: 0, plugin: 0 };
+        if (!remembered && plugin) counts.plugin++;
+        else if (!remembered && skill) counts.skill++;
+        else if (!remembered && onlyManaged) counts.managed++;
         counts[remembered ? 'memories' : 'docs']++;
         rules.set(line, counts);
       }
     }
   }
   const counts = [...rules.values()];
-  return { memoryFiles: scanned.size, duplicateRuleLines: counts.filter(c => c.docs > 1).length,
+  const repeated = counts.filter(c=>c.docs>1);
+  const ruleSources = {managed:0,pluginDocs:0,skillDocs:0,manual:0};
+  for (const row of repeated) {
+    const key = row.plugin ? 'pluginDocs' : row.skill ? 'skillDocs' : row.managed===row.docs ? 'managed' : 'manual';
+    ruleSources[key]++;
+  }
+  return { memoryFiles: scanned.size, ruleSources, duplicateRuleLines: repeated.length,
     memoryRuleLines: counts.filter(c => c.docs && c.memories).length,
     duplicateMemoryLines: counts.filter(c => c.memories > 1).length };
 }
