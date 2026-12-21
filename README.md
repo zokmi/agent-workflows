@@ -62,12 +62,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.24
+git switch --detach v0.2.25
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.24` 是指定版本的示例，包含全部十一個技能。這一版支援透過私人 Git 倉庫同步單一技能，並可定期比對記憶清單、產生本機健檢報告。Claude Code 和 Codex 共用同一套指令。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.25` 是指定版本的示例，包含全部十一個技能。這一版可分開核對技能停用與實際呼叫結果、逐項確認審查人選，並以穩定識別碼增量更新記憶清單。Claude Code 和 Codex 共用同一套指令。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。
