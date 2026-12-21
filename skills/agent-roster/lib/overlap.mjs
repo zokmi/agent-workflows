@@ -1,3 +1,4 @@
+import { hookPurpose } from './hook-coverage.mjs';
 import { join, resolve } from 'node:path';
 import { createReader, userEntries } from './fs-guard.mjs';
 import { scanSkills } from './inventory.mjs';
@@ -96,7 +97,7 @@ function invocation(command, args, root) {
 }
 
 /** 統計完全相同與簡單正規化後相同的 Hook，不執行設定內容。 */
-export function hookGroups(configs, plugins = []) {
+export function hookGroups(configs, plugins = [], purposes = []) {
   const all = configs.map(config => ({ config }));
   for (const plugin of plugins) {
     if (!plugin.enabled || !plugin.hasHooks) continue;
@@ -121,6 +122,7 @@ export function hookGroups(configs, plugins = []) {
           const tools = /^\w+(?:\|\w+)+$/.test(matcher) ? matcher.split('|').sort().join('|') : matcher;
           const words = type === 'command' && invocation(command, args, root);
           const normalized = words ? JSON.stringify([scope, tools, words]) : exact;
+          purposes.push(hookPurpose(event,words));
           handlers.push({ event, exact, normalized });
         }
       }
