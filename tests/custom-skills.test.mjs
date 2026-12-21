@@ -193,6 +193,205 @@ test('backup 拒絕將明文寫入其他專案的載入目錄並保留原副本'
   assert.deepEqual(ok('doctor','--project',project).findings,[]);
 });
 
+/** 在暫存資料夾模擬私人遠端，不讀取任何真實憑證或專案。 */
+function privateRepo(home) {
+  const path = join(home,'vault.git');
+  const git = (...args) => {
+    const r = spawnSync('git',args,{cwd:path,encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    return r.stdout.trim();
+  };
+  mkdirSync(path);
+  git('init','--bare','-q');
+  return {path,git};
+}
+
+test('git-push 與 git-pull 只搬移已核准的技能，首次停用並保留雙端狀態', t => {
+  const a = fixture(t), b = fixture(t);
+  const {path,git} = privateRepo(a.home);
+  const push = ['git-push','my-notes','--repo',path];
+  const pull = ['git-pull','my-notes','--repo',path];
+  a.put(join(a.source,'references/help.md'),'sample');
+  a.ok('import',a.source,'--apply');
+  const first = a.ok(...push);
+  assert.equal(first.head,null);
+  assert.equal(git('branch','--list'),'');
+  assert.equal(a.run(...push,'--apply').status,1);
+  a.ok(...push,'--apply','--expect',first.expect);
+  const ref = 'refs/heads/skills/user/my-notes';
+  assert.equal(git('ls-tree','-r','--name-only',ref),'SKILL.md\nreferences/help.md');
+  const plan = b.ok(...pull);
+  assert.deepEqual(b.ok('list').sources,[]);
+  b.ok(...pull,'--apply','--expect',plan.expect);
+  const entry = b.ok('list').sources[0];
+  assert.deepEqual(entry.enabled,[]);
+  assert.equal(readFileSync(join(entry.path,'references/help.md'),'utf8'),'sample');
+  b.ok('enable','my-notes','--apply');
+  a.put(join(a.source,'SKILL.md'),a.doc+'second');
+  assert.equal(a.run(...push).status,1);
+  a.ok('sync','my-notes','--apply','--expect',a.ok('sync','my-notes').digest);
+  a.ok(...push,'--apply','--expect',a.ok(...push).expect);
+  assert.equal(b.run(...pull,'--apply','--expect',plan.expect).status,1);
+  assert.equal(b.run(...push).status,1);
+  const next = b.ok(...pull);
+  b.put(join(b.home,'.agents/skills/my-notes/SKILL.md'),'local');
+  assert.equal(b.run(...pull,'--apply','--expect',next.expect).status,1);
+  assert.equal(readFileSync(join(entry.path,'SKILL.md'),'utf8'),a.doc);
+  b.put(join(b.home,'.agents/skills/my-notes/SKILL.md'),a.doc);
+  b.ok(...pull,'--apply','--expect',next.expect);
+  assert.deepEqual(b.ok('doctor').findings,[]);
+  for (const dir of ['.claude','.agents']) {
+    assert.equal(readFileSync(join(b.home,dir,'skills/my-notes/SKILL.md'),'utf8'),a.doc+'second');
+  }
+  assert.equal(b.ok('history','my-notes').versions.length,2);
+  assert.equal(b.ok(...push).changed,false);
+});
+
+test('私人 Git 拒絕非私人來源、不安全參數、跨範圍及分歧', t => {
+  const a = fixture(t), b = fixture(t);
+  const {path,git} = privateRepo(a.home);
+  const scope = ['--project',a.project];
+  const push = ['git-push','my-notes','--repo',path,...scope];
+  a.ok('import',a.source,...scope,'--apply');
+  for (const value of ['https://example.org/x/y','../repo','-bad/arg','file:///data']) {
+    assert.equal(a.run('git-push','my-notes','--repo',value,...scope,'--channel','demo').status,2);
+  }
+  assert.equal(a.run(...push).status,2);
+  assert.equal(a.run(...push,'--channel','../../demo').status,2);
+  push.push('--channel','demo');
+  a.ok(...push,'--apply','--expect',a.ok(...push).expect);
+  assert.equal(git('branch','--list'),'skills/project-demo/my-notes');
+  const pull = ['git-pull','my-notes','--repo',path,'--project',b.project,'--channel','demo'];
+  b.ok(...pull,'--expect',b.ok(...pull).expect,'--apply');
+  const item = b.ok('list').sources[0];
+  for (const [f,dir,suffix] of [[a,a.source,'AA'],[b,item.path,'BB']]) {
+    f.put(join(dir,'SKILL.md'),f.doc+suffix);
+    const sync = ['sync','my-notes','--project',f.project];
+    f.ok(...sync,'--apply','--expect',f.ok(...sync).digest);
+  }
+  a.ok(...push,'--apply','--expect',a.ok(...push).expect);
+  assert.equal(b.run(...pull).status,1);
+  assert.equal(readFileSync(join(item.path,'SKILL.md'),'utf8'),b.doc+'BB');
+});
+
+test('私人 Git 必須對應指定 GitHub 私人倉庫，拒絕公開、封存與轉址', async () => {
+  const {privateId} = await import('../skills/custom-skills/bin/git-store.mjs');
+  const info = {id:21,private:true,visibility:'private',archived:false,full_name:'Example/Skills'};
+  assert.equal(privateId('example/skills',info),'github:21');
+  for (const extra of [{private:false},{visibility:'internal'},{archived:true},{full_name:'other/skills'},{id:undefined}]) {
+    assert.throws(()=>privateId('example/skills',{...info,...extra}),/私人倉庫/);
+  }
+});
+
+test('私人 Git 首次綁定舊登記時補齊核准版本，能繼續推送與拉取', t => {
+  const a = fixture(t), b = fixture(t);
+  const {path} = privateRepo(a.home);
+  for (const [f,action] of [[a,'git-push'],[b,'git-pull']]) {
+    const {digest} = f.ok('import',f.source,'--apply');
+    const config = join(f.home,'.agent-workflows/config.json');
+    f.put(config,JSON.stringify(f.ok('list')));
+    rmSync(join(f.home,'.agent-workflows/versions',digest),{recursive:true});
+    const args = ['my-notes','--repo',path];
+    f.ok(action,...args,'--expect',f.ok(action,...args).expect,'--apply');
+    assert.deepEqual(f.ok('history','my-notes').versions,[{digest}]);
+    assert.equal(f.ok('git-push',...args).changed,false);
+    assert.equal(f.ok('git-pull',...args).changed,false);
+    assert.deepEqual(f.ok('doctor').findings,[]);
+  }
+});
+
+test('私人 Git 檢查倉庫與推送皆從隔離目錄啟動，倉庫轉為公開時中止', async t => {
+  const {withStore} = await import('../skills/custom-skills/bin/git-store.mjs');
+  const {default:child} = await import('node:child_process');
+  const {syncBuiltinESMExports} = await import('node:module');
+  const calls = [];
+  const mock = t.mock.method(child,'spawnSync',(file,args,options)=>{
+    calls.push([file,options.cwd]);
+    const details = {id:21,private:calls.length===1,visibility:'private',archived:false,full_name:'example/skills'};
+    return {status:0,stdout:file==='gh' ? JSON.stringify(details) : Buffer.alloc(0)};
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(()=>withStore('example/skills','refs/heads/skills/user/my-notes',r=>r.push({})),/私人倉庫/);
+    assert.deepEqual(calls.map(c=>c[0]),['gh','git','git','gh']);
+    const cwd = calls[1][1];
+    assert.equal(dirname(cwd),realpathSync.native(tmpdir()));
+    assert.ok(calls.every(c=>c[1]===cwd));
+    assert.equal(existsSync(cwd),false);
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test('memory-check 不把空白、截斷或錯誤的歷史報告視為已完成', async t => {
+  const {home,put} = fixture(t);
+  const {checkup} = await import('../skills/custom-skills/bin/checkup.mjs');
+  const file = join(home,'inventory.json');
+  put(file,'{"records":[]}');
+  const options = {home,file,days:7,apply:true};
+  const saved = checkup(options);
+  const path = join(home,'.agent-workflows/checkups',saved.report);
+  for (const bad of ['', '{"action":', '{}',JSON.stringify({...saved,report:'wrong'})]) {
+    put(path,bad);
+    assert.throws(()=>checkup(options),/歷史報告/);
+    assert.equal(readFileSync(path,'utf8'),bad);
+  }
+});
+
+test('memory-check 依 UTC 週期產生去識別清單，期內不重複、不動記憶', async t => {
+  const {home,put,ok,run} = fixture(t);
+  const {createHash} = await import('node:crypto');
+  const file = join(home,'inventory.json'), root = join(home,'projects');
+  const records = ['worktree-setup.md','worktree-port.md','other.md'].map(name=>({
+    project:'PRIVATE',file:name,status:'待確認',skillsMatching:[],
+    sha256:createHash('sha256').update('original').digest('hex'),
+  }));
+  put(file,JSON.stringify({records}));
+  const dir = join(root,'PRIVATE/memory');
+  put(join(dir,records[0].file),'original');
+  put(join(dir,records[1].file),'PRIVATE edit');
+  put(join(dir,'extra.md'),'PRIVATE');
+  const args = ['memory-check',file,'--memory-root',root,'--days','7'];
+  assert.equal(run(...args,'--watch').status,2);
+  assert.equal(run('memory-check',file,'--days','0').status,2);
+  const preview = ok(...args);
+  assert.equal(preview.due,true);
+  assert.equal(existsSync(join(home,'.agent-workflows/checkups')),false);
+  const saved = ok(...args,'--apply');
+  assert.equal(saved.written,true);
+  assert.deepEqual(saved.drift,{changed:[2],missing:[3],unverified:[],added:1});
+  assert.equal(saved.suggestions.length,1);
+  assert.doesNotMatch(JSON.stringify(saved),/PRIVATE|extra.md|setup.md/);
+  const path = join(home,'.agent-workflows/checkups',saved.report);
+  const report = readFileSync(path,'utf8');
+  assert.doesNotMatch(report,/PRIVATE|extra.md|setup.md/);
+  assert.equal(ok(...args,'--apply').written,false);
+  assert.equal(readFileSync(path,'utf8'),report);
+  assert.equal(readFileSync(join(dir,records[1].file),'utf8'),'PRIVATE edit');
+  const {checkup} = await import('../skills/custom-skills/bin/checkup.mjs');
+  const next = checkup({home,file,root,days:7,apply:true,now:Date.parse(saved.next)});
+  assert.equal(next.written,true);
+  assert.notEqual(next.report,saved.report);
+  assert.equal(existsSync(join(home,'.agent-workflows/config.json')),false);
+});
+
+test('memory-check 不跟隨清單夾帶的外部路徑，未指定記憶根只讀清單', t => {
+  const {home,put,ok,run} = fixture(t);
+  const file = join(home,'inventory.json');
+  const row = {project:'../PRIVATE',file:'note.md',status:'待確認',skillsMatching:[]};
+  put(file,JSON.stringify({records:[row]}));
+  assert.equal(ok('memory-check',file).drift,null);
+  const bad = run('memory-check',file,'--memory-root',home,'--apply');
+  assert.equal(bad.status,2);
+  assert.doesNotMatch(bad.stderr+bad.stdout,/PRIVATE/);
+  row.project='p';
+  put(file,JSON.stringify({records:[row]}));
+  const outside = join(home,'outside');
+  mkdirSync(outside);
+  symlinkSync(outside,join(home,'p'),process.platform==='win32'?'junction':'dir');
+  assert.equal(run('memory-check',file,'--memory-root',home,'--apply').status,2);
+});
 test('私人歷史依範圍隔離，可在來源遺失時按版本還原並攔截竄改', t => {
   const {home,project,source,doc,run,ok,put} = fixture(t);
   const first = ok('import',source,'--apply').digest;
@@ -398,6 +597,7 @@ test('直接安裝只提供管理技能，兩端都可以驗證和選擇性載�
   const example = fileURLToPath(new URL('../custom-skills/examples/example-workflow',import.meta.url));
   const result = spawnSync(process.execPath,[installer,'--install-root',home],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
+  const repo = privateRepo(home);
   for (const dir of ['.claude','.agents']) {
     const root = join(home,dir,'skills');
     assert.equal(existsSync(join(root,'example-workflow')),false);
@@ -416,6 +616,12 @@ test('直接安裝只提供管理技能，兩端都可以驗證和選擇性載�
     const inventory = join(home,'inventory.json');
     writeFileSync(inventory,'{"records":[]}');
     assert.deepEqual(call('suggest',inventory).suggestions,[]);
+    const initial = dir === '.claude';
+    assert.equal(call('memory-check',inventory,'--apply').written,initial);
+    const gitArgs = [initial?'git-push':'git-pull','example-workflow','--repo',repo.path];
+    const plan = call(...gitArgs);
+    assert.equal(plan.changed,initial);
+    call(...gitArgs,'--expect',plan.expect,'--apply');
     const file = join(home,dir+'-backup.json');
     const {digest} = call('backup',file);
     call('backup',file,'--expect',digest,'--apply');

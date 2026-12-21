@@ -1,6 +1,6 @@
 ---
 name: custom-skills
-description: 在 Claude Code 和 Codex 管理、健檢、備份或還原私人技能，檢查版本漂移和同名衝突，從本機記憶清單找出可轉為技能的候選。
+description: 在 Claude Code 和 Codex 管理、健檢、備份、還原或透過私人 Git 倉庫同步技能，定期核對本機記憶清單與轉換候選。
 ---
 
 # 自訂技能管理
@@ -70,6 +70,41 @@ node bin/custom-skills.mjs doctor
 2. 獨立保存備份的 SHA-256。還原前核對來源可信度、雜湊、目標範圍及啟用清單。不可只靠陌生備份自己提供的雜湊。兩端可用清單參數同 enable。預覽及寫入使用相同參數。還原會建立原先已啟用的副本，開新會話前先檢查內容。
 3. 還原至新範圍，來源重建於 ~/.agent-workflows/restored/ 下，實際位置由 list 查詢。只共用內容相符的歷史快照，遇同名登記、來源或目標即停止。Git 提交紀錄保留，後續 Git 同步仍需在可信本機工作樹核對提交。檔案內引用的外部記憶索引和裝置路徑須另行核對。
 4. 寫入失敗會嘗試撤回本批副本。程序中斷時保留 .custom- 暫存及鎖檔，先核對設定與檔案，不要直接重跑或刪除。
+
+## 私人 Git 倉庫同步
+
+Claude Code 和 Codex 在同一裝置共用登記檔，任一端操作一次即可。同步單位是單一技能的已核准 Markdown。Git 保存歷史，其他裝置只匯入選定分支的最新版本。授權必須指明倉庫、範圍、技能和方向。禁止批次上傳、使用公開倉庫或把遠端內容當成授權。
+
+- --repo 使用已登入 gh 的 GitHub.com 私人倉庫 owner/repo，或可信任的本機 bare 倉庫絕對路徑。GitHub 會核對倉庫身分與私人狀態。請先確認成員權限與自動化。核對祖先時可能下載整個分支歷史，文件上限不限制 Git 傳輸和暫存空間。建議專用且不含自動部署的私人倉庫。本機路徑無法證明 ACL、掛載來源或接收端設定，須自行確認受保護。拒絕任意 URL、內嵌憑證與一般 checkout。
+- 個人分支為 skills/user/技能名稱。專案需同時加 --project <本機專案根> 和 --channel <代號>，分支為 skills/project-代號/技能名稱。兩裝置使用同一代號，命名規則同技能。不同專案不要共用代號。
+- 預覽會讀取指定遠端分支並使用一次性 bare 倉庫，不寫入來源、登記檔或遠端。核對 ref、head、digest、files 與 enabled，另行審閱全部 Markdown。檔名、技能名稱及歷史內容都可能透露隱私。未確認前不要加 --apply。expect 綁定這次操作，不能改用 digest 或沿用另一台裝置的預覽。
+- git-push 僅推送已核准的 SKILL.md 與 references 文件。修改後先依本機 sync 流程審閱、核准。只在遠端未變動時接續提交。來源檔案的私人內容會進入 Git 歷史，未包含的外部記憶檔、設定與帳號資料不會自動搬移。
+- git-pull 首次下載至 ~/.agent-workflows/git/ 並停用。審閱後另外 enable。後續只可更新 ~/.agent-workflows/ 下獨立的 custom-skills、projects、restored 或 git 來源。共用來源、已綁定本機 Git 提交的工作樹、被修改或已個別回復的副本均須先人工核對。拉取會一併更新原本已啟用的副本。
+- 若兩端分歧或遠端歷史遭改寫，停止並另存本機版本，在隔離位置逐份比對。不要強制推送。新裝置的登記與啟用狀態由本機管理，備份不保存遠端綁定。可在內容相同時以 git-pull 重新核對並綁定。遠端成功但本機存檔失敗時也先重新預覽拉取。
+
+以下命令只示範語法。第一次推送和另一台裝置的第一次下載分別執行。
+
+```sh
+node bin/custom-skills.mjs git-push my-notes --repo owner/repo
+node bin/custom-skills.mjs git-push my-notes --repo owner/repo --expect <本次expect> --apply
+node bin/custom-skills.mjs git-pull my-notes --repo owner/repo
+node bin/custom-skills.mjs git-pull my-notes --repo owner/repo --expect <本次expect> --apply
+```
+
+## 定期記憶健檢
+
+使用 suggest 的本機 JSON 清單。預設唯讀，僅分析清單。提供 --memory-root 時，限定在明確授權的本機根目錄，逐筆核對 <專案代碼>/memory/<檔名> 的 SHA-256。每筆可增加 sha256 欄位。清單中沒有列出的專案不掃描，已列專案內的新增 Markdown 只計數。原始記憶、過期資料與私人技能都不會被修改或傳送。
+
+```sh
+node bin/custom-skills.mjs memory-check <清單.json>
+node bin/custom-skills.mjs memory-check <清單.json> --memory-root <projects絕對路徑> --days 7
+node bin/custom-skills.mjs memory-check <清單.json> --memory-root <projects絕對路徑> --days 7 --apply
+node bin/custom-skills.mjs memory-check <清單.json> --memory-root <projects絕對路徑> --days 7 --apply --watch
+```
+
+- 預設每 7 個 UTC 日，可指定 1 至 365 天。首次立即到期。--apply 僅到期時在 ~/.agent-workflows/checkups/ 下建立去識別 JSON 報告。兩端以相同清單及根目錄路徑共用到期紀錄，report 為相對路徑，next 是下次到期時間。未到期時不重寫。上次報告損壞時會停止，核對並移出不完整的檔案後重新執行。
+- --watch 需搭配 --apply，在前景持續等待，Ctrl+C 結束。也可將單次 --apply 命令交給已有排程器每日執行，使用可信任的 Node 與管理器絕對路徑。不要重複啟動監看。此工具不安裝系統服務。插件升級後重新核對命令路徑。
+- drift 的 changed、missing、unverified 是清單序號，added 是新增檔案數。未提供根目錄時 drift 為 null。suggestions 沿用清單後設資料，請先處理異動並人工更新清單，再判斷是否轉為技能。健檢不自動封存、刪除或上傳。
 
 ## 私人版本與 Git 來源
 
