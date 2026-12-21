@@ -172,3 +172,23 @@ node bin/agent-roster.mjs compare --claude-available claude.txt --available code
 將 compare 的 JSON 透過標準輸入交給同一 CLI 的 `report - --format markdown`，或以 `report <本次檔案> --before <上次檔案> --format json` 比較。接受 compare JSON 及本工具輸出的 JSON、Markdown（須保留結尾資料區）。只讀本機授權檔案，報告保存於工作樹外。使用 --memory 時兩次須用相同家目錄、專案、清單來源、記憶選取和順序。工具核對插件清單來源、記憶數量和版本健檢對象，其他範圍須自行核對。
 
 以平台、類別和短碼比對。current 表示單次快照，added、removed、changed、unchanged 分別為新增、未再出現、數量變化與持續。同名技能與插件計算來源數，Hook 依事件彙總註冊數，記憶依 memoryId 或舊模式的序號加上行號定位。未再出現可能源於掃描範圍或行號改變，仍須回原始健檢核實。短碼只供對照，報告仍屬私人資料。
+
+## Hook 把關用途
+
+兩端執行 `node bin/agent-roster.mjs compare`，核對 hookCoverage.purposes。configured 是在對應事件辨識到直接由 Node 執行已知腳本的登記數，涵蓋提交單號、提交與推送審查、編輯與提交風格、工作樹移除、相依目錄及快取清理。configuredOnly 顯示僅一端有登記。unclassified 是未能分類的命令筆數。設定來源包括 Claude 已啟用插件及設定、Codex hooks.json，未涵蓋所有原生能力。
+
+在獲准的隔離環境以合成案例確認應攔能攔、應放能放。可把當輪結果以 `--hook-checks <本機 JSON>` 加入 compare，逐端逐用途僅一筆。purpose 沿用輸出代碼，observed 僅接受 passed、failed、unknown。
+
+```json
+[{"agent":"claude","purpose":"push-review","observed":"passed"},{"agent":"codex","purpose":"push-review","observed":"unknown"}]
+```
+
+verifiedOnly 表示僅該端提供已通過的實測，另一端可能尚未測試。檔名、事件或掛載均不能證明 matcher、條件、信任狀態或執行效果一致。CLI 不執行 Hook。report 對實測失敗與僅另一端有登記且本端未驗過的項目保留短碼。
+
+## 多輪趨勢
+
+```sh
+node bin/agent-roster.mjs trend first.json second.md latest.json --format markdown
+```
+
+按時間由早到晚提供 2 至 100 份 compare 或 report 快照。只接受無連結的本機一般檔，單份上限 4 MiB、合計 16 MiB，識別碼數乘以輪數最多一百萬。可用一次標準輸入 -，預設 JSON。使用同一版、相同來源範圍及實測條件，範圍碼不符會中止。順序和證據完整性須人工核對。第一輪作為基準，rounds 計算每輪不同短碼的存在、新增、持續、消失及復發數量。items 記錄各輪數量、連續存在輪數、復發次數及最後出現輪次。短碼消失不等於人工結案。僅在本機彙整，不自動保存檔案。

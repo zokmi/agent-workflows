@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { assertSafeDestination, installAgent } from '../lib/install.mjs';
 import { sessionNames } from '../lib/review-routes.mjs';
 import { readChecks } from '../lib/capabilities.mjs';
-import { report } from '../lib/report.mjs';
+import { report, trend } from '../lib/report.mjs';
 import { compare } from '../lib/compare.mjs';
 import { detect } from '../lib/inventory.mjs';
 import { agentName, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
@@ -21,8 +21,9 @@ const usage = `用法：
   agent-roster install <候選檔> <目的地> [--overwrite]
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
+  agent-roster trend <最早報告> <其後報告…> [--format json|markdown]
   agent-roster report <報告或 -> [--before <舊報告>] [--format json|markdown]
-  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>… | --memory-index <JSON> --memory-root <目錄>] [--versions <JSON>] [--skill-checks <JSON>] [--reviewers <JSON>]
+  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>… | --memory-index <JSON> --memory-root <目錄>] [--versions <JSON>] [--skill-checks <JSON>] [--reviewers <JSON>] [--hook-checks <JSON>]
   agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
   agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
@@ -73,7 +74,7 @@ function readRuntime(file) {
 /** 解析 detect 與 audit 共用的選項。 @param {string[]} args */
 function scanOptions(args, comparison = false) {
   const { values } = parseArgs({ args, options: {
-    ...(comparison ? { 'claude-available': { type: 'string' }, 'skill-checks': { type: 'string' }, reviewers: { type: 'string' }, versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, 'memory-index': { type: 'string' }, 'memory-root': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
+    ...(comparison ? { 'claude-available': { type: 'string' }, 'skill-checks': { type: 'string' }, reviewers: { type: 'string' }, 'hook-checks': { type: 'string' }, versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, 'memory-index': { type: 'string' }, 'memory-root': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
     agent: { type: 'string', default: 'claude' }, home: { type: 'string' }, project: { type: 'string' },
     available: { type: 'string' }, file: { type: 'string', multiple: true },
   } });
@@ -94,7 +95,8 @@ function scanOptions(args, comparison = false) {
   if ((memoryIndex!==undefined || memoryRoot!==undefined) && (!memoryIndex || !memoryRoot || values.memory)) {
     throw new Error('記憶清單與根目錄須成對指定，不可混用 --memory');
   }
-  return { memoryIndex, memoryRoot, claudeAvailable, skillChecks, reviewers, versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
+  const hookChecks = values['hook-checks'] !== undefined ? readChecks(values['hook-checks']) : [];
+  return { hookChecks, memoryIndex, memoryRoot, claudeAvailable, skillChecks, reviewers, versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
 }
 
 /** 執行子命令並回傳退出碼。 @param {string[]} argv */
@@ -134,8 +136,8 @@ function run(argv) {
     console.log(JSON.stringify(args.map(describe), null, 2));
     return 0;
   }
-  if (command === 'report') {
-    console.log(report(args));
+  if (command === 'report' || command === 'trend') {
+    console.log(command === 'trend' ? trend(args) : report(args));
     return 0;
   }
   if (command === 'compare') {

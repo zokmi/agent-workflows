@@ -1,4 +1,5 @@
 import { marketplaceGroups, resourceGroups } from './comparison-details.mjs';
+import { hookCoverage } from './hook-coverage.mjs';
 import { skillHealth } from './capabilities.mjs';
 import { join } from 'node:path';
 import { createReader } from './fs-guard.mjs';
@@ -34,7 +35,7 @@ function state(value) {
 }
 
 /** 只回傳 Hook 事件名稱及技能引用，省略命令、路徑與文件原文。 */
-function summarize(files, inventory, settings, available) {
+function summarize(files, inventory, settings, available, purposes) {
   const report = audit(inventory, files, available);
   const events = settings.flatMap(setting => Object.entries(setting?.hooks ?? {})
     .filter(([, handlers]) => Array.isArray(handlers) && handlers.length)
@@ -44,12 +45,12 @@ function summarize(files, inventory, settings, available) {
     documents: report.files.length,
     findings: report.findings.map(({ ref, status, line }) => ({ ref, status, line })),
     duplicates: inventory.duplicates,
-    ...hookGroups(settings, inventory.plugins),
+    ...hookGroups(settings, inventory.plugins, purposes),
   };
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
+export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, hookChecks = [], skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
   const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
@@ -89,11 +90,12 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
   const policies = discoverFiles(codex);
   const codexInventory = detect(codex);
   const overrides = Object.assign(Object.create(null), ...configs.map(config => config?.skillOverrides));
-  const a = summarize(docs, inventory, configs, claudeAvailable);
+  const claudeHooks = [], codexHooks = [];
+  const a = summarize(docs, inventory, configs, claudeAvailable, claudeHooks);
   a.disabledSkills = Object.keys(overrides).filter(name => overrides[name] === 'off' && /^[\w:-]+$/.test(name)).sort();
   Object.assign(a, duplicates(inventory.plugins.filter(plugin => plugin.enabled).map(plugin => plugin.id), inventory.items));
   // 原引用仍列為停用或缺少，另列可人工核准的替代人選。
-  const b = summarize(policies, codexInventory, hooks, available);
+  const b = summarize(policies, codexInventory, hooks, available, codexHooks);
   const copies = [...codexInventory.items, ...codexCopies(home, cache, listed)];
   a.skillHealth = skillHealth('claude',inventory.items,claudeAvailable,skillChecks,a.disabledSkills,configs);
   b.skillHealth = skillHealth('codex',copies,available,skillChecks);
@@ -128,6 +130,7 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
     marketplaceGroups: marketplaceGroups(plugins),
     resourceGroups: resourceGroups(inventory.items,copies),
     ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),
+    hookCoverage: hookCoverage(claudeHooks,codexHooks,hookChecks),
     hookDifferences: {
       claudeOnly: a.hooks.filter(event => !b.hooks.includes(event)),
       codexOnly: b.hooks.filter(event => !a.hooks.includes(event)),
