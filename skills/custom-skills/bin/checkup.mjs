@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { hash, memoryKey } from '../../agent-roster/lib/memory-index.mjs';
 import { lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathKey } from '../../agent-roster/lib/paths.mjs';
@@ -7,21 +7,13 @@ import { groupSuggestions } from './suggest.mjs';
 
 const day = 86400000;
 
-/** 只保留輸入版本識別碼與清單序號，不保存原始資料或檔名。 */
-function hash(value) {
-  return createHash('sha256').update(value).digest('hex');
-}
-
 /** 只檢查清單列出的專案，未登記文件只計數、不讀取內容。 */
 function compareFiles(records,root) {
   if (!lstatSync(local(root)).isDirectory()) throw new Invalid('請提供有效的記憶根目錄');
   const projects = new Map();
   const result = {changed:[],missing:[],unverified:[],added:0};
   for (const [index,row] of records.entries()) {
-    if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(row.project) ||
-        !/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.md$/iu.test(row.file)) {
-      throw new Invalid('專案代碼或檔名不合法');
-    }
+    memoryKey(row);
     const dir = local(join(root,row.project,'memory'));
     const id = pathKey(dir);
     if (!projects.has(id)) {
@@ -30,7 +22,11 @@ function compareFiles(records,root) {
     }
     const path = local(join(dir,row.file));
     projects.get(id).delete(pathKey(path));
-    if (!lstatSync(path,{throwIfNoEntry:false})) result.missing.push(index+1);
+    const present = lstatSync(path,{throwIfNoEntry:false});
+    if (row.missing===true) {
+      result.reopened ??= [];
+      if (present) result.reopened.push(index+1);
+    } else if (!present) result.missing.push(index+1);
     else if (typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256)) result.unverified.push(index+1);
     else if (hash(read(path)) !== row.sha256) result.changed.push(index+1);
   }

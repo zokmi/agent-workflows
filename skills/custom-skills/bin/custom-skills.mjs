@@ -1,3 +1,4 @@
+import { memoryUpdate } from './incremental.mjs';
 import { checkup, watchCheckups } from './checkup.mjs';
 import { gitSync } from './git-sync.mjs';
 import { transfer } from './transfer.mjs';
@@ -65,6 +66,14 @@ function main() {
   }});
   const [action,arg] = positionals;
   const schedule = ['days','watch','memory-root'];
+  if (action === 'memory-update') {
+    const allowed = ['home','apply','expect','memory-root'];
+    if (positionals.length!==2 || Object.keys(values).some(k=>!allowed.includes(k))) {
+      throw new Invalid('請核對清單更新參數');
+    }
+    return memoryUpdate({home:root(values.home),file:local(arg),root:root(values['memory-root']),
+      apply:values.apply,expect:values.expect});
+  }
   if (action === 'memory-check') {
     const allowed = ['home','apply',...schedule];
     if (positionals.length !== 2 || Object.keys(values).some(k=>!allowed.includes(k)) ||

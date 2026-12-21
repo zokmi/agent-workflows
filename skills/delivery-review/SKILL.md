@@ -54,6 +54,17 @@ Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代�
 
 逐列核對 plan。native 優先使用原技能或已知套件別名。equivalent 要求授權對映與可用名稱同時成立，另依下節逐項核對資格。缺少任一條件即 pending，暫緩提交並補齊能力。判定僅供派工，無法驗證實際權限或證明審查通過。不可搭配 --record 或 --verify。完成審查後以原 reviews 名稱和相同風險旗標核對報告，報告需註明實際提供者與授權依據。
 
+### 帶入本輪核對結果
+
+依 [agent-roster 的格式](../agent-roster/SKILL.md) 準備工作樹外的人選及實測 JSON。先排除設定拒絕或停用的人選，只列本輪可用能力。以同一端的 --session、--agent 配合 --reviewers 核對。兩端範例如下。
+
+```sh
+node bin/candidate.mjs origin/develop --feature --session claude.txt --agent claude --reviewers reviewers.json --allow-auditor code-review
+node bin/candidate.mjs origin/develop --feature --session codex.txt --agent codex --reviewers reviewers.json --skill-checks checks.json --allow-reviewer security-review team:security
+```
+
+有實測時加 --skill-checks 排除 automatic 為 blocked 的名稱。此命令不讀取本機停用設定。人選檔內四項條件均須為 true，另須取得該項授權並以 --allow-reviewer 或 --allow-auditor 指定相同人選。檔案無法單獨授權。未提供人選檔時沿用原有人工核對流程。pending 須先補齊缺項，規劃不執行派工或寫入通過紀錄。
+
 ## 3. 同輪審查
 
 若交付工作樹原始檔，另用 `git ls-files -v` 查核 assume-unchanged、skip-worktree，核對換行及 filter 正規化影響。對 Git 略過或轉換的交付內容補記原始位元組 SHA-256，複驗時一起比對。

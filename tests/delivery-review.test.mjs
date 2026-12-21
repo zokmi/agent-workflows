@@ -161,3 +161,25 @@ test('同名衝突不能用短名核准審查者，已知原生全名仍可精�
   write('session.txt','code-review:code-review,third:code-review');
   assert.equal(review(...args).plan[0].route,'native');
 });
+
+test('B2 每端的授權、資格與當輪清單均須對應，規劃不產生證據',t=>{
+  const {review,write}=fixture(t);
+  write('list','quality\nreader');
+  const entry={agent:'codex',review:'code-review',provider:'quality',authorized:true,qualified:true,independent:true,readOnly:true};
+  const flags=['--feature','--session','list','--reviewers','people'];
+  const allow=['--allow-reviewer','code-review','quality'];
+  const args=[...flags,'--agent','codex'];
+  write('people',JSON.stringify([entry]));
+  assert.throws(()=>review(...flags),{status:2});
+  assert.equal(review(...args).plan[0].route,'pending');
+  const plan=review(...args,...allow,'--allow-reviewer','security-review','quality').plan;
+  assert.equal(plan[0].route,'equivalent');
+  assert.equal(plan[1].route,'pending');
+  assert.equal(review(...flags,'--agent','claude',...allow).plan[0].route,'pending');
+  assert.equal(review(...args,...allow.slice(0,2),'reader').plan[0].route,'pending');
+  write('checks',JSON.stringify([{agent:'codex',name:'quality',automatic:'blocked'}]));
+  assert.equal(review(...args,...allow,'--skill-checks','checks').plan[0].route,'pending');
+  write('people',JSON.stringify([{...entry,qualified:false}]));
+  assert.equal(review(...args,...allow).plan[0].route,'pending');
+  assert.throws(()=>review(...args,...allow,'--verify'),{status:2});
+});

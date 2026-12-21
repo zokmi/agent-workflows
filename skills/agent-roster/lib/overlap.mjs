@@ -58,10 +58,10 @@ export function codexCopies(home, cache, runtime) {
   const items = userEntries(join(home, '.codex', 'skills')).flatMap(entry =>
     scanSkills(entry.reader, entry.path, 'codex-user', true, undefined, true));
   for (const [id, { enabled, version }] of runtime) {
-    if (!enabled || !version) continue;
+    if (!version) continue;
     for (const entry of cache.get(id) ?? []) {
       if (entry.version !== version) continue;
-      items.push(...scanSkills(entry.reader, join(entry.path, 'skills'), 'plugin:' + id, true, id.split('@')[0]));
+      items.push(...scanSkills(entry.reader, join(entry.path, 'skills'), 'plugin:' + id, enabled, id.split('@')[0]));
     }
   }
   return items;
@@ -136,7 +136,7 @@ export function hookGroups(configs, plugins = []) {
 }
 
 /** 限定明示的本機 Markdown，僅輸出跨文件重複的長行數。 */
-export function ruleOverlap(home, project, memory, files, scanMemory) {
+export function ruleOverlap(home, project, memory, files, scanMemory, readMemory) {
   // discoverFiles 回傳實際路徑，指定記憶可能仍經過家目錄或專案別名。
   const logical = project ? [home, project] : [home];
   const roots = [...new Set([...logical, ...logical.map(realRoot)])];
@@ -153,7 +153,8 @@ export function ruleOverlap(home, project, memory, files, scanMemory) {
       const id = pathKey(path);
       if ((remembered ? scanned : visited).has(id)) continue;
       const reader = createReader();
-      const text = reader.kind(path) === 'file' ? reader.readText(path) : undefined;
+      const text = remembered && readMemory ? readMemory(path,index) :
+        reader.kind(path) === 'file' ? reader.readText(path) : undefined;
       if (text === undefined) {
         if (remembered) throw new Error('無法讀取指定記憶');
         continue;
