@@ -1,3 +1,4 @@
+import { lifecycle } from './lifecycle.mjs';
 import { caseCheck } from './case-index.mjs';
 import { memoryUpdate } from './incremental.mjs';
 import { checkup, watchCheckups } from './checkup.mjs';
@@ -61,12 +62,20 @@ function save(path,data) {
 function main() {
   const {values,positionals} = parseArgs({allowPositionals:true,options:{
     'claude-available':{type:'string'},'codex-available':{type:'string'},
-    baseline:{type:'string'},catalog:{type:'string'},topic:{type:'string'},
+    policy:{type:'string'},baseline:{type:'string'},catalog:{type:'string'},topic:{type:'string'},
     days:{type:'string'},watch:{type:'boolean'},'memory-root':{type:'string'},
     repo:{type:'string'},channel:{type:'string'},
     version:{type:'string'},'git-commit':{type:'string'},expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
   }});
   const [action,arg] = positionals;
+  if (action==='lifecycle') {
+    if (positionals.length!==1 || Object.keys(values).some(k=>!['home','policy'].includes(k))) {
+      throw new Invalid('生命週期檢查只接受 --home 和 --policy');
+    }
+    const home = root(values.home);
+    return lifecycle({home,data:registry(join(home,'.agent-workflows/config.json')),core,policy:values.policy});
+  }
+  if (values.policy!==undefined) throw new Invalid('只有生命週期檢查可指定 --policy');
   const caseFlags = ['baseline','catalog','topic'];
   if (action==='case-check') {
     if (positionals.length!==2 || Object.keys(values).some(k=>k!=='home' && !caseFlags.includes(k))) {

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readSync } from 'node:fs';
+import { read } from './local-file.mjs';
 import { parseArgs } from 'node:util';
 
 const kinds = ['missing','ambiguous','disabled','disabledSkills','duplicates','duplicatePlugins','identicalSkills','duplicateHooks','similarHooks',
-  'hookOnly','stateMismatch','versionMismatch','cacheMismatch','memory','health','skillHealth',
+  'hookOnly','hookCoverage','stateMismatch','versionMismatch','cacheMismatch','memory','health','skillHealth',
   'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines'];
 
 /** 不回顯路徑與私人識別字，僅保留同範圍內可重複比對的短碼。 */
@@ -53,6 +54,14 @@ function snapshot(raw) {
     for (const kind of ['stateMismatch','versionMismatch']) if (item[kind]) add('both', kind, id);
     if (item.codex.cacheMismatch) add('codex', 'cacheMismatch', id);
   }
+  for (const row of raw.hookCoverage?.purposes ?? []) {
+    for (const agent of ['claude','codex']) {
+      if (row[agent].observed==='failed') add(agent,'hookCoverage',[row.purpose,'failed']);
+      if (row.configuredOnly && row.configuredOnly!==agent && row[agent].observed!=='passed') {
+        add(agent,'hookCoverage',[row.purpose,'unconfirmed']);
+      }
+    }
+  }
   for (const row of raw.memoryFindings) add(row.agent, 'memory', [row.memoryId ?? row.memory,row.line,row.kind,row.status]);
   for (const kind of ['duplicateRuleLines','memoryRuleLines','duplicateMemoryLines']) {
     if (!Object.hasOwn(raw.overlap,kind)) throw new Error();
@@ -63,8 +72,9 @@ function snapshot(raw) {
 }
 
 /** 僅解析原始 JSON 或本工具 Markdown 末尾的資料區，拒絕不明欄位進入輸出。 */
-function load(file) {
-  const text = readFileSync(file === '-' ? 0 : file,'utf8').replace(/^\uFEFF/,'').trim();
+function load(file,budget) {
+  const raw = budget ? trendInput(file,budget) : readFileSync(file === '-' ? 0 : file,'utf8');
+  const text = raw.replace(/^\uFEFF/,'').trim();
   const data = JSON.parse(/<!-- roster-v1 -->\r?\n```json\r?\n([^\r\n]+)\r?\n```$/.exec(text)?.[1] ?? text);
   const { scope, counts } = data.version === 1 ? data.snapshot : snapshot(data);
   if (typeof scope !== 'string' || !/^[a-f0-9]{16}$/.test(scope) || !counts || typeof counts !== 'object' ||
@@ -102,4 +112,65 @@ export function report(args) {
   } catch {
     throw new Error('請核對健檢報告格式、比對範圍及輸入檔案');
   }
+}
+
+/** 限制趨勢輸入的單檔及總量，標準輸入只讀至上限外一個位元組。 */
+function trendInput(file,budget) {
+  const limit = Math.min(4*1024*1024,budget.remaining);
+  let text;
+  if (file==='-') {
+    const buffer = Buffer.alloc(limit+1);
+    let offset = 0;
+    while (offset<=limit) {
+      const n = readSync(0,buffer,offset,buffer.length-offset,null);
+      if (!n) break;
+      offset += n;
+    }
+    if (offset>limit) throw new Error();
+    text = new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,offset));
+  } else text = read(file,limit);
+  budget.remaining -= Buffer.byteLength(text);
+  if (budget.remaining<0) throw new Error();
+  return text;
+}
+
+/** 依輸入順序統計各輪持續、消失及再次出現的識別碼。 */
+export function trend(args) {
+  try {
+    const {values,positionals} = parseArgs({args,allowPositionals:true,options:{format:{type:'string',default:'json'}}});
+    if (positionals.length<2 || positionals.length>100 || !['json','markdown'].includes(values.format) ||
+        positionals.filter(s=>s==='-').length>1) throw new Error();
+    const budget = {remaining:16*1024*1024};
+    const history = positionals.map(file=>load(file,budget));
+    if (history.some(r=>r.scope!==history[0].scope)) throw new Error();
+    const ids = new Set(history.flatMap(r=>Object.keys(r.counts)));
+    if (ids.size*history.length>1000000) throw new Error();
+    const rounds = history.map((_,i)=>({round:i+1,open:0,added:0,resolved:0,returned:0,persistent:0}));
+    const items = [...ids].sort().map(id=>{
+      const counts = history.map(r=>r.counts[id] ?? 0);
+      let recurrences = 0, streak = 0, lastSeen = 0;
+      for (const [i,n] of counts.entries()) {
+        const round = rounds[i];
+        if (!n) {
+          if (streak) round.resolved++;
+          streak = 0;
+          continue;
+        }
+        round.open++;
+        if (streak) round.persistent++;
+        else if (lastSeen) {
+          round.returned++;
+          recurrences++;
+        } else if (i) round.added++;
+        lastSeen = i+1;
+        streak++;
+      }
+      return {id,counts,recurrences,streak,lastSeen};
+    });
+    if (values.format==='json') return JSON.stringify({scope:history[0].scope,rounds,items},null,2);
+    return ['# 健檢趨勢','','| 輪次 | 存在 | 新增 | 持續 | 消失 | 復發 |','|---|---|---|---|---|---|',
+      ...rounds.map(r=>'| '+[r.round,r.open,r.added,r.persistent,r.resolved,r.returned].join(' | ')+' |'),
+      '','| 識別碼 | 各輪數量 | 連續存在 | 復發次數 |','|---|---|---|---|',
+      ...items.map(r=>'| '+[r.id,r.counts.join(' → '),r.streak,r.recurrences].join(' | ')+' |')].join('\n');
+  } catch { throw new Error('請按時間順序提供 2 至 100 份相同範圍的健檢報告'); }
 }
