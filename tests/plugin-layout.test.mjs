@@ -6,7 +6,7 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 
 test('兩端共用的審查技能入口與相對文件可從插件內解析', async () => {
-  for (const name of ['workflow-config', 'delivery-review', 'sql-migration-review', 'session-handoff', 'development-workflow']) {
+  for (const name of ['custom-skills', 'workflow-config', 'delivery-review', 'sql-migration-review', 'session-handoff', 'development-workflow']) {
     const entry = new URL(`skills/${name}/SKILL.md`, root);
     const text = (await readFile(entry, 'utf8')).replaceAll('\r\n', '\n');
     assert.ok(text.startsWith(`---\nname: ${name}\ndescription: `));
