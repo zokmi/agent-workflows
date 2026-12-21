@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 const kinds = ['missing','ambiguous','disabled','disabledSkills','duplicates','duplicatePlugins','identicalSkills','duplicateHooks','similarHooks',
-  'hookOnly','stateMismatch','versionMismatch','cacheMismatch','memory','health',
+  'hookOnly','stateMismatch','versionMismatch','cacheMismatch','memory','health','skillHealth',
   'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines'];
 
 /** 不回顯路徑與私人識別字，僅保留同範圍內可重複比對的短碼。 */
@@ -26,6 +26,9 @@ function snapshot(raw) {
   }
   for (const agent of ['claude','codex']) {
     const side = raw[agent];
+    for (const row of side.skillHealth ?? []) {
+      for (const issue of row.issues) add(agent,'skillHealth',[row.name,issue]);
+    }
     for (const { status, ref } of side.findings) add(agent, status, ref);
     for (const kind of ['duplicates','duplicatePlugins']) {
       for (const row of side[kind]) {
@@ -50,12 +53,12 @@ function snapshot(raw) {
     for (const kind of ['stateMismatch','versionMismatch']) if (item[kind]) add('both', kind, id);
     if (item.codex.cacheMismatch) add('codex', 'cacheMismatch', id);
   }
-  for (const row of raw.memoryFindings) add(row.agent, 'memory', [row.memory,row.line,row.kind,row.status]);
+  for (const row of raw.memoryFindings) add(row.agent, 'memory', [row.memoryId ?? row.memory,row.line,row.kind,row.status]);
   for (const kind of ['duplicateRuleLines','memoryRuleLines','duplicateMemoryLines']) {
     if (!Object.hasOwn(raw.overlap,kind)) throw new Error();
     add('both', kind, kind, raw.overlap[kind]);
   }
-  const scope = key([raw.codex.pluginSource,raw.overlap.memoryFiles,Object.keys(raw.health ?? {}).sort()]);
+  const scope = key([raw.codex.pluginSource,raw.overlap.memoryScope ?? raw.overlap.memoryFiles,Object.keys(raw.health ?? {}).sort()]);
   return { scope, counts: Object.fromEntries([...counts].sort()) };
 }
 

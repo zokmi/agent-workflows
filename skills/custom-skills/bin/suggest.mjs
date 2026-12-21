@@ -31,7 +31,7 @@ export function groupSuggestions(records) {
         row.skillsMatching.some(name=>typeof name !== 'string' || !name.trim())) {
       throw new Invalid('記憶清單欄位錯誤');
     }
-    if (row.status !== '待確認') { skipped.inactive++; continue; }
+    if (row.missing || row.status !== '待確認') { skipped.inactive++; continue; }
     pending++;
     const name = row.file.toLowerCase();
     const identity = JSON.stringify([row.project.toLowerCase(),name]);
