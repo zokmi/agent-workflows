@@ -11,6 +11,17 @@ function exists(path) {
   return !!lstatSync(local(path),{throwIfNoEntry:false});
 }
 
+/** 診斷與實際安裝採用同一組跨範圍及會話衝突條件。 */
+export function conflicts(home,existing,agent,data,available = [],present = false) {
+  const {name,project} = existing;
+  const shared = join(home,agents[agent],'skills',name);
+  const collision = data.sources.some(item => item !== existing && item.name === name &&
+    item.enabled.includes(agent) && (!project || !item.project));
+  return collision || (project && exists(shared)) ||
+    (agent === 'codex' && exists(join(home,'.codex/skills',name))) ||
+    available.some(id => id.endsWith(':'+name) || (id === name && !present));
+}
+
 /** 只有已登記、內容未變且完整的副本可替換。 */
 function owned(path, name, expected) {
   if (!exists(path)) return false;
@@ -80,12 +91,7 @@ export function publish({commit,version,expect,action,home,project,selected,exis
     const present = owned(target,name,expected);
     if (isWithin(existing.path,[target]) || isWithin(target,[existing.path])) throw new Conflict('來源及目標重疊');
     if (source) {
-      const shared = join(home,agents[agent],'skills',name);
-      const collision = data.sources.some(item => item !== existing && item.name === name &&
-        item.enabled.includes(agent) && (!project || !item.project));
-      if (collision || (project && exists(shared)) ||
-          (agent === 'codex' && exists(join(home,'.codex/skills',name))) ||
-          available[agent].some(id => id.endsWith(':'+name) || (id === name && !present))) {
+      if (conflicts(home,existing,agent,data,available[agent],present)) {
         throw new Conflict('其他範圍或會話已有同名技能');
       }
       enabled.add(agent);
@@ -116,15 +122,21 @@ export function publish({commit,version,expect,action,home,project,selected,exis
       remember(home,existing,source,commit);
     }
   }
+  commitRows(rows.map(row=>({...row,name,source})),save);
+  return result;
+}
+
+/** 先準備整批副本，最後才寫入登記檔。任何一項失敗均嘗試按反序還原。 */
+export function commitRows(rows,save) {
   try {
-    for (const row of rows) stage(row,source);
+    for (const row of rows) stage(row,row.source);
     for (const row of rows) {
-      if (owned(row.target,name,row.expected) !== row.present) throw new Conflict('目標在同步期間變動');
+      if (owned(row.target,row.name,row.expected) !== row.present) throw new Conflict('目標在同步期間變動');
       if (row.present) {
         renameSync(row.target,row.old);
         row.moved = true;
       }
-      if (source) {
+      if (row.source) {
         renameSync(row.next,row.target);
         row.published = true;
       }
@@ -135,13 +147,12 @@ export function publish({commit,version,expect,action,home,project,selected,exis
       for (const row of rows.reverse()) {
         if (row.published) renameSync(row.target,row.next);
         if (row.moved) renameSync(row.old,row.target);
-        cleanup(row,name);
+        cleanup(row,row.name);
       }
     } catch { throw new Conflict('回復未完成，請保留代理目錄內 .custom- 暫存以供核對'); }
     throw error;
   }
   try {
-    for (const row of rows) cleanup(row,name);
-  } catch { throw new Conflict('設定已儲存，請核對代理目錄內 .custom- 暫存'); }
-  return result;
+    for (const row of rows) cleanup(row,row.name);
+  } catch { throw new Conflict('設定已儲存，請核對 .custom- 暫存'); }
 }

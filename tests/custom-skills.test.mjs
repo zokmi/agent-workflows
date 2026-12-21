@@ -31,6 +31,168 @@ function fixture(t) {
 }
 
 
+test('doctor 唯讀檢查來源、雙端漂移、歷史和會話衝突', t => {
+  const {home,source,doc,ok,run,put} = fixture(t);
+  assert.equal(ok('doctor').checked,0);
+  assert.equal(run('doctor','--apply').status,2);
+  const first = ok('import',source,'--apply').digest;
+  ok('enable','my-notes','--apply');
+  assert.deepEqual(ok('doctor').findings,[]);
+  put(join(source,'SKILL.md'),doc+'updated');
+  const second = ok('sync','my-notes').digest;
+  ok('sync','my-notes','--agent','claude','--expect',second,'--apply');
+  assert.deepEqual(ok('doctor','--agent','claude').findings,[]);
+  const config = ok('list');
+  put(join(home,'.claude/skills/my-notes/SKILL.md'),doc+'PRIVATE');
+  put(join(home,'session.txt'),'external:my-notes');
+  rmSync(join(home,'.agent-workflows/versions',first),{recursive:true});
+  rmSync(source,{recursive:true});
+  const result = run('doctor','--codex-available',join(home,'session.txt'));
+  assert.equal(result.status,1);
+  assert.doesNotMatch(result.stdout,/PRIVATE|session.txt/);
+  const issues = JSON.parse(result.stdout).findings;
+  assert.deepEqual(issues.map(i=>i.code).sort(),['copy-changed','history-invalid','name-conflict','source-missing','version-skew']);
+  assert.deepEqual(ok('list'),config);
+  assert.equal(existsSync(source),false);
+});
+
+test('doctor 偵測停用技能同名占用、來源修改與專案副本遺失', t => {
+  const {home,project,source,doc,put,run,ok} = fixture(t);
+  ok('import',source,'--project',project,'--apply');
+  ok('enable','my-notes','--project',project,'--agent','claude','--apply');
+  rmSync(join(project,'.claude/skills/my-notes'),{recursive:true});
+  put(join(project,'.agents/skills/my-notes/SKILL.md'),doc);
+  put(join(source,'SKILL.md'),doc+'edit');
+  const res = run('doctor','--project',project);
+  assert.equal(res.status,1);
+  assert.deepEqual(JSON.parse(res.stdout).findings.map(r=>r.code).sort(),['copy-missing','name-conflict','source-changed']);
+  assert.equal(existsSync(join(home,'.claude')),false);
+});
+
+test('suggest 僅從待確認清單聚合不同檔案，分開已涵蓋規則並排除敏感與歷史', t => {
+  const {home,put,ok,run} = fixture(t);
+  const file = join(home,'inventory.json');
+  const row = (file,project='PRIVATE',extra={}) => ({project,file,status:'待確認',topic:'other',skillsMatching:[],...extra});
+  const records = [
+    row('worktree-backup.md'),row('worktree-backup.md'),row('worktree-remove.md','second'),
+    row('worktree-skip.md','second',{status:'已封存'}),row('worktree-password.md'),
+    row('branch-123-worktree.md'),row('worktree-node.md','second',{skillsMatching:['local-branch-memory']}),
+    row('worktree-setup.md','third',{skillsMatching:['local-branch-memory']}),
+    row('unknown-unique.md'),row('worktree-key.md','third',{status:'過期'}),
+  ];
+  put(file,JSON.stringify({records}));
+  const result = ok('suggest',file);
+  assert.equal(result.total,10);
+  assert.deepEqual(result.suggestions.map(r=>[r.action,r.records]),[['review-new',[1,3]],['review-existing',[7,8]]]);
+  assert.equal(result.suggestions[0].projects,2);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|backup.md|local-branch-memory/);
+  assert.equal(existsSync(join(home,'.agent-workflows/config.json')),false);
+  assert.equal(run('suggest',file,'--apply').status,2);
+  put(file,JSON.stringify({records:[row('../worktree.md')]}));
+  assert.equal(run('suggest',file).status,2);
+  put(file,'{}');
+  assert.equal(run('suggest',file).status,2);
+});
+
+test('backup 和 restore 換機保留兩端不同版本、參考文件及回復歷史', t => {
+  const a = fixture(t), b = fixture(t);
+  const file = join(a.home,'skills.json');
+  const old = a.ok('import',a.source,'--apply').digest;
+  a.ok('enable','my-notes','--apply');
+  a.put(join(a.source,'references/help.md'),'PRIVATE');
+  const next = a.ok('sync','my-notes').digest;
+  a.ok('sync','my-notes','--agent','codex','--expect',next,'--apply');
+  const plan = a.ok('backup',file);
+  assert.equal(existsSync(file),false);
+  assert.doesNotMatch(JSON.stringify(plan),/PRIVATE/);
+  a.ok('backup',file,'--expect',plan.digest,'--apply');
+  assert.equal(a.run('backup',file,'--apply').status,1);
+  const saved = readFileSync(file,'utf8');
+  assert.ok(!saved.includes(JSON.stringify(a.home).slice(1,-1)));
+  const preview = b.ok('restore',file);
+  assert.equal(preview.digest,plan.digest);
+  assert.deepEqual(b.ok('list').sources,[]);
+  assert.equal(existsSync(join(b.home,'.claude')),false);
+  assert.equal(b.run('restore',file,'--apply').status,1);
+  b.ok('restore',file,'--expect',plan.digest,'--apply');
+  const item = b.ok('list').sources[0];
+  assert.ok(item.path.startsWith(b.home));
+  assert.deepEqual(item.installed,{claude:old,codex:next});
+  assert.equal(readFileSync(join(b.home,'.agents/skills/my-notes/references/help.md'),'utf8'),'PRIVATE');
+  assert.equal(existsSync(join(b.home,'.claude/skills/my-notes/references')),false);
+  assert.equal(b.run('restore',file,'--expect',plan.digest,'--apply').status,1);
+  b.ok('rollback','my-notes','--version',old,'--apply');
+  assert.equal(existsSync(join(b.home,'.agents/skills/my-notes/references')),false);
+});
+
+test('restore 隔離專案，拒絕變造內容、外部路徑、範圍錯誤及同名目標', t => {
+  const a = fixture(t), b = fixture(t);
+  const src = ['--project',a.project], dest = ['--project',b.project];
+  const file = join(a.home,'skills.json');
+  a.ok('import',a.source,...src,'--agent','codex','--apply');
+  a.ok('enable','my-notes',...src,'--apply');
+  const {digest} = a.ok('backup',file,...src);
+  a.ok('backup',file,...src,'--expect',digest,'--apply');
+  const original = readFileSync(file,'utf8');
+  const args = ['restore',file,...dest,'--apply','--expect',digest];
+  assert.notEqual(b.run('restore',file).status,0);
+  for (const change of [v=>v.snapshots[0].files['../escape.md']='PRIVATE',
+    v=>v.snapshots[0].files['SKILL.md']+='PRIVATE',v=>v.sources[0].agents=['../escape'],
+    v=>v.sources[0].path='../escape',v=>v.sources[0].enabled=['claude']]) {
+    const data = JSON.parse(original);
+    change(data);
+    a.put(file,JSON.stringify(data));
+    const preview = b.run('restore',file,...dest);
+    assert.notEqual(preview.status,0);
+    assert.doesNotMatch(preview.stderr+preview.stdout,/PRIVATE/);
+  }
+  a.put(file,original+' ');
+  assert.equal(b.run(...args).status,1);
+  a.put(file,original);
+  const target = join(b.project,'.agents/skills/my-notes');
+  b.put(join(target,'SKILL.md'),'existing');
+  assert.equal(b.run(...args).status,1);
+  assert.deepEqual(b.ok('list').sources,[]);
+  assert.equal(readFileSync(join(target,'SKILL.md'),'utf8'),'existing');
+  rmSync(target,{recursive:true});
+  b.ok(...args);
+  assert.deepEqual(b.ok('doctor',...dest).findings,[]);
+  assert.equal(existsSync(join(b.home,'.agents')),false);
+  assert.equal(existsSync(join(b.project,'.claude')),false);
+});
+
+test('backup 拒絕來源漂移，restore 設定失敗時撤回所有新增檔案', async t => {
+  const a = fixture(t), b = fixture(t);
+  const file = join(a.home,'skills.json');
+  a.ok('import',a.source,'--apply');
+  a.ok('enable','my-notes','--apply');
+  const {digest} = a.ok('backup',file);
+  a.ok('backup',file,'--apply','--expect',digest);
+  a.put(join(a.source,'SKILL.md'),a.doc+'unsynced');
+  assert.equal(a.run('backup',join(a.home,'other.json')).status,1);
+  const {transfer} = await import('../skills/custom-skills/bin/transfer.mjs');
+  assert.throws(()=>transfer({action:'restore',file,home:b.home,project:null,data:{sources:[]},core:new Set(),
+    available:{},apply:true,expect:digest,save(){throw new Error('simulated');}}),/simulated/);
+  for (const dir of ['.claude','.agents']) assert.equal(existsSync(join(b.home,dir,'skills/my-notes')),false);
+  b.ok('restore',file,'--expect',digest,'--apply');
+});
+test('backup 拒絕將明文寫入其他專案的載入目錄並保留原副本', t => {
+  const {home,project,source,ok,run} = fixture(t);
+  ok('import',source,'--apply');
+  ok('import',source,'--project',project,'--apply');
+  ok('enable','my-notes','--project',project,'--apply');
+  const {digest} = ok('backup',join(home,'safe.json'));
+  for (const folder of ['.claude','.agents']) {
+    const file = join(project,folder,'skills/my-notes/private.json');
+    assert.equal(run('backup',file,'--expect',digest,'--apply').status,2);
+    assert.equal(existsSync(file),false);
+  }
+  const other = join(home,'other/.codex/skills');
+  mkdirSync(other,{recursive:true});
+  assert.equal(run('backup',join(other,'backup.json')).status,2);
+  assert.deepEqual(ok('doctor','--project',project).findings,[]);
+});
+
 test('私人歷史依範圍隔離，可在來源遺失時按版本還原並攔截竄改', t => {
   const {home,project,source,doc,run,ok,put} = fixture(t);
   const first = ok('import',source,'--apply').digest;
@@ -244,10 +406,23 @@ test('直接安裝只提供管理技能，兩端都可以驗證和選擇性載�
     const call = (...args) => {
       const r = spawnSync(process.execPath,[installed,...args,'--home',home],{encoding:'utf8'});
       assert.equal(r.status,0,r.stderr);
+      return JSON.parse(r.stdout);
     };
     call('validate',example);
     if (dir === '.claude') call('import',example,'--apply');
     call('enable','example-workflow','--agent',dir === '.agents'?'codex':'claude','--apply');
     assert.equal(existsSync(join(root,'example-workflow/SKILL.md')),true);
+    assert.deepEqual(call('doctor').findings,[]);
+    const inventory = join(home,'inventory.json');
+    writeFileSync(inventory,'{"records":[]}');
+    assert.deepEqual(call('suggest',inventory).suggestions,[]);
+    const file = join(home,dir+'-backup.json');
+    const {digest} = call('backup',file);
+    call('backup',file,'--expect',digest,'--apply');
+    const other = fixture(t);
+    const result = spawnSync(process.execPath,[installed,'restore',file,'--home',other.home,
+      '--expect',digest,'--apply'],{encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(existsSync(join(other.home,dir,'skills/example-workflow/SKILL.md')),true);
   }
 });
