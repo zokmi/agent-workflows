@@ -1,0 +1,121 @@
+import { homedir } from 'node:os';
+import { basename, join, dirname, isAbsolute, parse } from 'node:path';
+import { lstatSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { checkName, Conflict, Invalid, local, read, snapshot } from './source.mjs';
+import { isWithin, pathKey } from '../../agent-roster/lib/paths.mjs';
+
+import { agents, publish } from './publish.mjs';
+import { sessionNames } from '../../agent-roster/lib/review-routes.mjs';
+const core = new Set(['custom-skills','agent-roster','coding-style','delivery-review','development-workflow',
+  'generating-third-party-package-report','iso27001-secure-code-review','propose-workflow-rule',
+  'session-handoff','sql-migration-review','workflow-config']);
+
+/** 不接受根目錄、遠端或以目前目錄為基準的設定路徑。 */
+function root(path) {
+  if (typeof path !== 'string' || !isAbsolute(path) || local(path) === parse(path).root ||
+      !lstatSync(path).isDirectory()) throw new Invalid('請指定既有本機絕對目錄');
+  return local(path);
+}
+
+/** 使用者設定是唯一登記來源，不從待處理專案讀取授權。 */
+function registry(path) {
+  if (!lstatSync(local(path),{throwIfNoEntry:false})) return {version:1,sources:[]};
+  const data = JSON.parse(read(path));
+  if (data?.version !== 1 || !Array.isArray(data.sources)) throw new Invalid('設定格式錯誤');
+  const seen = new Set();
+  for (const item of data.sources) {
+    checkName(item.name);
+    if (typeof item.path !== 'string' || !isAbsolute(item.path) || basename(item.path) !== item.name ||
+        (item.project !== null && (typeof item.project !== 'string' || !isAbsolute(item.project))) ||
+        !Array.isArray(item.agents) || !item.agents.length || item.agents.some(a => typeof a !== 'string' || !Object.hasOwn(agents,a)) ||
+        !Array.isArray(item.enabled) || item.enabled.some(a => !item.agents.includes(a)) ||
+        !/^[a-f0-9]{64}$/.test(item.digest) || !item.installed ||
+        item.enabled.some(a => !/^[a-f0-9]{64}$/.test(item.installed[a]))) throw new Invalid('來源設定不完整');
+    const key = JSON.stringify([item.project && pathKey(item.project),item.name]);
+    if (seen.has(key)) throw new Conflict('設定中有同範圍重複名稱');
+    seen.add(key);
+  }
+  return data;
+}
+
+/** 在私人目錄以原子替換保存設定。 */
+function save(path,data) {
+  const text = JSON.stringify(data,null,2)+'\n';
+  if (Buffer.byteLength(text) > 512*1024) throw new Invalid('設定過大');
+  const tmp = path+'.'+randomUUID();
+  writeFileSync(tmp,text,{flag:'wx',mode:0o600});
+  try { renameSync(tmp,path); } catch (error) { unlinkSync(tmp); throw error; }
+}
+
+/** 預設預覽，明確要求寫入才加互斥鎖及更新清單。 */
+function main() {
+  const {values,positionals} = parseArgs({allowPositionals:true,options:{
+    'claude-available':{type:'string'},'codex-available':{type:'string'},
+    expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
+  }});
+  const [action,arg] = positionals;
+  const inspect = action === 'validate' || action === 'list';
+  if (!['list','validate','import','enable','disable','sync'].includes(action) ||
+      positionals.length !== (action === 'list' ? 1 : 2) || (inspect && values.apply) ||
+      (values.agent !== undefined && !Object.hasOwn(agents,values.agent))) throw new Invalid('請核對指令及參數');
+  const home = root(values.home);
+  const project = values.project === undefined ? null : root(values.project);
+  if (project && pathKey(home) === pathKey(project)) throw new Invalid('專案不可等於家目錄');
+  if (action === 'validate') {
+    const {name,digest,files} = snapshot(local(arg));
+    return {name,digest,files:files.size};
+  }
+  const path = local(join(home,'.agent-workflows/config.json'));
+  const lock = path+'.lock';
+  if (values.apply) {
+    mkdirSync(dirname(path),{recursive:true,mode:0o700});
+    writeFileSync(lock,'',{flag:'wx',mode:0o600});
+  }
+  try {
+    const data = registry(path);
+    if (action === 'list') return {
+      version:data.version,
+      sources:data.sources.map(({name,path,project,agents,enabled,digest,installed}) => ({
+        name,path,project,agents,enabled,digest,
+        installed:Object.fromEntries(enabled.map(a => [a,installed[a]])),
+      })),
+    };
+    const name = action === 'import' ? basename(local(arg)) : arg;
+    checkName(name);
+    if (core.has(name)) throw new Conflict('名稱與正式技能衝突');
+    const existing = data.sources.find(s => s.name === name &&
+      (s.project && pathKey(s.project)) === (project && pathKey(project)));
+    const selected = values.agent ? [values.agent] : existing?.agents ?? Object.keys(agents);
+    if (action === 'import') {
+      const source = local(arg);
+      const {digest} = snapshot(source);
+      if (existing) throw new Conflict('此範圍已登記同名技能');
+      for (const base of [home,project].filter(Boolean)) {
+        if (isWithin(source,['.agents','.claude','.codex'].map(folder => join(base,folder,'skills')))) {
+          throw new Conflict('請使用載入目錄以外的獨立來源');
+        }
+      }
+      data.sources.push({name,path:source,project,agents:selected,enabled:[],digest,installed:{}});
+      if (values.apply) save(path,data);
+      return {action,name,digest,project,agents:selected,source,preview:!values.apply};
+    }
+    if (!existing || selected.some(agent => !existing.agents.includes(agent))) throw new Invalid('未登記此範圍或代理');
+    const available = {};
+    for (const agent of selected) {
+      const list = values[agent+'-available'];
+      available[agent] = list === undefined ? [] : sessionNames(read(local(list)));
+    }
+    return publish({expect:values.expect,available,action,home,project,selected,existing,data,apply:values.apply,save:() => save(path,data)});
+  } finally {
+    if (values.apply) unlinkSync(lock);
+  }
+}
+
+try {
+  console.log(JSON.stringify(main(),null,2));
+} catch (error) {
+  console.error(error instanceof Invalid ? error.message : '操作失敗，請核對本機來源、設定、權限及鎖定狀態');
+  process.exitCode = error instanceof Conflict ? 1 : 2;
+}
