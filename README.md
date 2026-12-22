@@ -14,6 +14,12 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 
 `git-push` 和 `git-pull` 可透過私人 GitHub 或本機 bare 倉庫同步單一技能。`memory-check` 可按 UTC 日期間隔建立本機報告，搭配 `--apply --watch` 在前景持續健檢。兩端共用登記與到期紀錄，操作前請依[自訂技能管理指引](skills/custom-skills/SKILL.md)預覽並確認範圍。
 
+### 雙端審查與排程核對
+
+- [agent-roster compare](skills/agent-roster/SKILL.md) 與 [delivery-review](skills/delivery-review/SKILL.md) 支援 `--review-checks`。以當輪會話代號及實測時間辨識過期、停用與未核實的審查能力。等效人選仍須逐項授權。
+- `agent-roster compare --hook-checks` 可匯入放行、詢問、拒絕和阻擋案例，並列安裝、登記與實際觸發結果。
+- [custom-skills memory-baseline](skills/custom-skills/SKILL.md#核准排程改用新版清單) 可在預覽和核准後讓原排程採用新版記憶清單，保留舊清單與舊報告。
+
 ## 兩端共用規範
 
 v0.2.15 新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。
@@ -62,12 +68,12 @@ v0.2.17 可用 Codex 的 `$development-workflow` 或 Claude Code 的 `/agent-wor
 git clone https://github.com/zokmi/agent-workflows.git
 cd agent-workflows
 git fetch --tags
-git switch --detach v0.2.27
+git switch --detach v0.2.28
 node scripts/install.mjs --preview
 node scripts/install.mjs
 ```
 
-`v0.2.27` 是指定版本的示例，包含全部十一個技能。這一版可比對雙端 Hook 的把關用途、追蹤多輪健檢趨勢，並依版本與到期日提供私人技能生命週期建議。Claude Code 和 Codex 共用同一套指令。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
+`v0.2.28` 是指定版本的示例，包含全部十一個技能。這一版可核對審查能力與實測時效、比對 Hook 觸發及攔截結果，並在核准後切換記憶健檢的排程基準。Claude Code 和 Codex 共用同一套指令。也可把標籤換成完整 commit SHA，或從 [GitHub Releases](https://github.com/zokmi/agent-workflows/releases) 下載對應 ZIP／tar.gz，核對 `SHA256SUMS.txt` 後解壓並執行安裝。
 
 - `--agent codex` 寫入 `~/.agents/skills/`，`--agent claude` 寫入 `~/.claude/skills/`，省略時兩邊都處理。
 - `--install-root <路徑>` 指定代替家目錄的根。預覽逐項回報 `WouldInstall`、`Unchanged` 或 `Conflict`。完全相同的安裝重跑為 `Unchanged`。遇到內容不同的同名技能或非預期連結時，安裝器保留該項目並以非零狀態結束。

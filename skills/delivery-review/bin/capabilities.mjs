@@ -3,11 +3,12 @@ import { readChecks, skillHealth } from '../../agent-roster/lib/capabilities.mjs
 import { checkedRoutes, reviewRoutes, sessionNames } from '../../agent-roster/lib/review-routes.mjs';
 
 /** 依原始必審清單規劃，純文字清單的授權只能由命令列明示。 */
-export function reviewPlan(reviews, file, session, allowed = new Map(), {agent,reviewers,checks} = {}) {
+export function reviewPlan(reviews, file, session, allowed = new Map(), {agent,reviewers,checks,reviewChecks,sessionId} = {}) {
   const raw = readFileSync(session === '-' ? 0 : session || file, 'utf8').replace(/^\uFEFF/, '');
   if (session) return checkedRoutes(sessionNames(raw), {
     agent,reviews,allowed,health:checks ? skillHealth(agent,[],undefined,readChecks(checks)) : [],
     reviewers:reviewers ? readChecks(reviewers) : undefined,
+    sessionId,reviewChecks:reviewChecks ? readChecks(reviewChecks) : undefined,
   });
   const { available, equivalents } = JSON.parse(raw);
   return reviewRoutes(available, reviews, equivalents);

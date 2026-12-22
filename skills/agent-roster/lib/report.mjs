@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 
 const kinds = ['missing','ambiguous','disabled','disabledSkills','duplicates','duplicatePlugins','identicalSkills','duplicateHooks','similarHooks',
   'hookOnly','hookCoverage','stateMismatch','versionMismatch','cacheMismatch','memory','health','skillHealth',
-  'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines'];
+  'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines','reviewChecks'];
 
 /** 不回顯路徑與私人識別字，僅保留同範圍內可重複比對的短碼。 */
 function key(value) {
@@ -27,6 +27,11 @@ function snapshot(raw) {
   }
   for (const agent of ['claude','codex']) {
     const side = raw[agent];
+    if (side.reviewChecksApplied) {
+      for (const row of side.reviewPlan) {
+        if (row.route==='pending') add(agent,'reviewChecks',[row.review,row.reason]);
+      }
+    }
     for (const row of side.skillHealth ?? []) {
       for (const issue of row.issues) add(agent,'skillHealth',[row.name,issue]);
     }
@@ -67,7 +72,11 @@ function snapshot(raw) {
     if (!Object.hasOwn(raw.overlap,kind)) throw new Error();
     add('both', kind, kind, raw.overlap[kind]);
   }
-  const scope = key([raw.codex.pluginSource,raw.overlap.memoryScope ?? raw.overlap.memoryFiles,Object.keys(raw.health ?? {}).sort()]);
+  const inputs = [raw.codex.pluginSource,raw.overlap.memoryScope ?? raw.overlap.memoryFiles,Object.keys(raw.health ?? {}).sort()];
+  // 避免省略實測時把先前的待審項目誤報為已消失，同時保留既有快照的範圍碼。
+  const verifiedAgents = ['claude','codex'].filter(agent=>raw[agent].reviewChecksApplied);
+  if (verifiedAgents.length) inputs.push(verifiedAgents);
+  const scope = key(inputs);
   return { scope, counts: Object.fromEntries([...counts].sort()) };
 }
 

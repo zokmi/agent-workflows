@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathKey } from '../../agent-roster/lib/paths.mjs';
 import { Invalid, local, read } from './source.mjs';
 import { groupSuggestions } from './suggest.mjs';
+import { currentBaseline } from './baseline.mjs';
 
 const day = 86400000;
 
@@ -48,7 +49,11 @@ function verifyReport(dir,id,file) {
 /** 依 UTC 日期判定到期日，兩端共用同一個本機報告目錄及防重複檔名。 */
 export function checkup({home,file,root,days,apply,now=Date.now()}) {
   if (!Number.isInteger(days) || days<1 || days>365) throw new Invalid('間隔必須為 1 到 365 天');
-  const id = hash(JSON.stringify([pathKey(local(file)),root ? pathKey(local(root)) : null]));
+  const {raw,active} = currentBaseline({home,file,root});
+  // 核准新基準後當天即可重跑，原排程及舊版報告均保留。
+  const scope = [pathKey(local(file)),root ? pathKey(local(root)) : null];
+  if (active) scope.push(active);
+  const id = hash(JSON.stringify(scope));
   const dir = local(join(home,'.agent-workflows/checkups',id));
   const entries = lstatSync(dir,{throwIfNoEntry:false}) ? readdirSync(dir) : [];
   const last = entries.filter(s=>/^\d{4}-\d{2}-\d{2}\.json$/.test(s)).sort().at(-1);
@@ -64,9 +69,8 @@ export function checkup({home,file,root,days,apply,now=Date.now()}) {
   const due = now>=dueAt;
   const written = !!apply && due;
   const next = new Date(written ? Date.parse(today)+days*day : dueAt).toISOString();
-  const result = {action:'memory-check',days,due,next,written,report:id+'/'+today+'.json'};
+  const result = {action:'memory-check',days,due,next,written,active,report:id+'/'+today+'.json'};
   if (apply && !due) return {...result,report:id+'/'+last};
-  const raw = read(local(file));
   const {records} = JSON.parse(raw);
   const {total,pending,skipped,suggestions} = groupSuggestions(records);
   const drift = root ? compareFiles(records,root) : null;

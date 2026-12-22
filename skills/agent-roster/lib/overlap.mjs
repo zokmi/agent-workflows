@@ -92,7 +92,11 @@ function invocation(command, args, root) {
   if (args.length && words.length !== 1) return null;
   const parts = [...words, ...args].map(word => root && word.startsWith('${CLAUDE_PLUGIN_ROOT}/')
     ? root.replaceAll('\\', '/') + word.slice('${CLAUDE_PLUGIN_ROOT}'.length) : word);
-  if (parts.some(word => /[\r\n$%;&|`<>*?()]/.test(word))) return null;
+  // 插件的專案目錄參數只當成字面值，不展開路徑，也不能代替腳本。
+  if (parts.some((word, index) => {
+    if (root && args.length && index > 1 && word === '${CLAUDE_PROJECT_DIR}') return false;
+    return /[\r\n$%;&|`<>*?()]/.test(word);
+  })) return null;
   return parts.map(word => /^[a-z]:[\\/]/i.test(word) ? word.replaceAll('\\', '/') : word);
 }
 

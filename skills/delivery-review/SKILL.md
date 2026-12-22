@@ -65,6 +65,17 @@ node bin/candidate.mjs origin/develop --feature --session codex.txt --agent code
 
 有實測時加 --skill-checks 排除 automatic 為 blocked 的名稱。此命令不讀取本機停用設定。人選檔內四項條件均須為 true，另須取得該項授權並以 --allow-reviewer 或 --allow-auditor 指定相同人選。檔案無法單獨授權。未提供人選檔時沿用原有人工核對流程。pending 須先補齊缺項，規劃不執行派工或寫入通過紀錄。
 
+### 核實本輪實測的有效期
+
+兩端可使用 [agent-roster 的實測格式](../agent-roster/SKILL.md#審查能力與會話時效) 啟用嚴格判定。先核實本輪設定、拒絕規則及可用清單，剔除停用者。CLI 不會自行讀取當前宿主的權限。會話代號須獨立取得，實測時間須在最近 24 小時內。
+
+```sh
+node bin/candidate.mjs origin/develop --feature --session claude.txt --agent claude --session-id cc-31 --review-checks checks.json
+node bin/candidate.mjs origin/develop --feature --session codex.txt --agent codex --session-id cx-42 --review-checks checks.json --reviewers reviewers.json --allow-reviewer security-review team:security
+```
+
+實測資料逐端、逐項、逐人比對。替代審查須同時提供完整人選核對和各項明示授權。缺實測或授權時保留 pending。省略兩個實測參數時沿用原有規劃，不會驗證時間。不可將合成案例的通過結果拿來執行 --record。
+
 ## 3. 同輪審查
 
 若交付工作樹原始檔，另用 `git ls-files -v` 查核 assume-unchanged、skip-worktree，核對換行及 filter 正規化影響。對 Git 略過或轉換的交付內容補記原始位元組 SHA-256，複驗時一起比對。

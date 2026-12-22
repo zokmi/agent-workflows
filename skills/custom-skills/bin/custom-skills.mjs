@@ -63,11 +63,14 @@ function main() {
   const {values,positionals} = parseArgs({allowPositionals:true,options:{
     'claude-available':{type:'string'},'codex-available':{type:'string'},
     policy:{type:'string'},baseline:{type:'string'},catalog:{type:'string'},topic:{type:'string'},
-    days:{type:'string'},watch:{type:'boolean'},'memory-root':{type:'string'},
+    days:{type:'string'},watch:{type:'boolean'},'memory-root':{type:'string'},next:{type:'string'},
     repo:{type:'string'},channel:{type:'string'},
     version:{type:'string'},'git-commit':{type:'string'},expect:{type:'string'},home:{type:'string',default:homedir()},project:{type:'string'},agent:{type:'string'},apply:{type:'boolean'},
   }});
   const [action,arg] = positionals;
+  if ((action==='memory-baseline')!==(values.next!==undefined) || values.next==='') {
+    throw new Invalid('只有切換排程基準時須指定 --next');
+  }
   if (action==='lifecycle') {
     if (positionals.length!==1 || Object.keys(values).some(k=>!['home','policy'].includes(k))) {
       throw new Invalid('生命週期檢查只接受 --home 和 --policy');
@@ -85,13 +88,13 @@ function main() {
   }
   if (caseFlags.some(k=>Object.hasOwn(values,k))) throw new Invalid('案例索引選項不可用於其他操作');
   const schedule = ['days','watch','memory-root'];
-  if (action === 'memory-update') {
-    const allowed = ['home','apply','expect','memory-root'];
+  if (action === 'memory-update' || action === 'memory-baseline') {
+    const allowed = ['home','apply','expect','memory-root','next'];
     if (positionals.length!==2 || Object.keys(values).some(k=>!allowed.includes(k))) {
       throw new Invalid('請核對清單更新參數');
     }
     return memoryUpdate({home:root(values.home),file:local(arg),root:root(values['memory-root']),
-      apply:values.apply,expect:values.expect});
+      apply:values.apply,expect:values.expect,next:values.next});
   }
   if (action === 'memory-check') {
     const allowed = ['home','apply',...schedule];
