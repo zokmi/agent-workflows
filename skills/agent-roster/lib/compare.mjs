@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { marketplaceGroups, resourceGroups } from './comparison-details.mjs';
 import { hookCoverage } from './hook-coverage.mjs';
-import { skillHealth } from './capabilities.mjs';
+import { executionHealth, skillHealth } from './capabilities.mjs';
 import { join } from 'node:path';
 import { createReader } from './fs-guard.mjs';
 import { cacheEntries, codexCopies, hookGroups, duplicates, ruleOverlap, runtimePlugins } from './overlap.mjs';
@@ -50,7 +51,7 @@ function summarize(files, inventory, settings, available, purposes) {
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, reviewChecks, sessionIds = {}, hookChecks = [], skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
+export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, reviewChecks, sessionIds = {}, executionChecks = [], hookChecks = [], skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
   const strict = reviewChecks!==undefined;
   if (strict && !available && !claudeAvailable) throw new Error('審查實測需要會話清單');
   const now = Date.now();
@@ -132,12 +133,26 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
     }
   },index && ((file,i)=>verifiedText(file,index.selected[i])),new Set(pluginDocs.map(pathKey)));
   if (index) overlap.memoryScope = index.scope;
+  const coverage = hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache});
+  const execution = executionHealth(executionChecks,{claude:a,codex:b},coverage,{claude:claudeAvailable,codex:available});
   return {
     plugins, claude: a, codex: b, overlap, memoryFindings,
+    baseline: {
+      analyzer: 2,
+      scope: createHash('sha256').update(JSON.stringify([
+        pathKey(realRoot(home)),project ? pathKey(realRoot(project)) : null,
+        index ? index.scope : memory.map(pathKey),
+        !!available,!!claudeAvailable,!!reviewers,
+        hookChecks.map(x=>[x.agent,x.purpose,x.cases ? x.cases.map(c=>c.expected).sort() : 'summary']).sort(),
+        skillChecks.map(x=>[x.agent,x.name,Object.hasOwn(x,'automatic'),Object.hasOwn(x,'manual')]).sort(),
+        execution.map(x=>[x.agent,x.name,x.mode]).sort(),
+      ])).digest('hex'),
+      cacheAligned: !Object.values(plugins).some(x=>x.codex.cacheMismatch),
+    },
     marketplaceGroups: marketplaceGroups(plugins),
     resourceGroups: resourceGroups(inventory.items,copies),
     ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),
-    hookCoverage: hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache}),
+    hookCoverage: coverage, execution,
     hookDifferences: {
       claudeOnly: a.hooks.filter(event => !b.hooks.includes(event)),
       codexOnly: b.hooks.filter(event => !a.hooks.includes(event)),

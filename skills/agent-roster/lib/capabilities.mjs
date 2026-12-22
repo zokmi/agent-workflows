@@ -52,3 +52,28 @@ export function skillHealth(agent,items,session,checks,disabled=[],configs=[]) {
     return {name,installed:matches.length>0,disabled:off,denied:denied.has(name),listed,automatic,manual,issues};
   });
 }
+
+/** 按端別區分宿主、腳本、手動檢查及 MCP 觀測。未提供的證據不推論為通過。 */
+export function executionHealth(checks, sides, coverage, sessions) {
+  const invalid = new Error('執行能力證據格式錯誤');
+  if (!Array.isArray(checks)) throw invalid;
+  const seen = new Set();
+  return checks.map(row=>{
+    if (!row || !['claude','codex'].includes(row.agent) || !validName(row.name) ||
+        !['script','manual','host','mcp'].includes(row.mode) ||
+        !['passed','failed','blocked','unknown'].includes(row.outcome) ||
+        Object.keys(row).some(k=>!['agent','name','mode','outcome'].includes(k))) throw invalid;
+    const {agent,name,mode,outcome} = row;
+    const key = JSON.stringify([agent,name,mode]);
+    if (seen.has(key)) throw invalid;
+    seen.add(key);
+    const side = sides[agent];
+    const skill = side.skillHealth.find(s=>s.name===name);
+    const hook = coverage.purposes.find(h=>h.purpose===name)?.[agent];
+    const listed = sessions[agent]?.includes(name) ?? null;
+    const prerequisite = skill?.disabled || skill?.denied ? 'restricted' :
+      mode==='host' && hook && !hook.configured ? 'unregistered' :
+      listed===false && mode==='mcp' ? 'unlisted' : 'unknown';
+    return {agent,name,mode,outcome,listed,prerequisite};
+  });
+}
