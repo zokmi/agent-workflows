@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,8 @@ import { report, trend } from '../skills/agent-roster/lib/report.mjs';
 
 /** 建立兩端共用的合成檔案與隔離根目錄。 */
 function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(),'compare-fixture-'));
+  // Windows CI 的 TEMP 可能含 8.3 短名，macOS 也可能經過連結。
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(),'compare-fixture-')));
   t.after(()=>rmSync(home,{recursive:true,force:true}));
   /** 寫入測試輸入並回傳完整路徑。 */
   function put(name,data) {
