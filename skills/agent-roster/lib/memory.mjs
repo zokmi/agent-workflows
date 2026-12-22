@@ -19,8 +19,13 @@ export function memoryScanner(inventory, codex, available, disabled, plugins, ru
       if (fence || (/曾使用|曾經|歷史(?:紀錄|路徑|案例)|過去使用|已移除|已棄用|previously used|deprecated/i.test(raw) &&
           !/目前|改用|現在|仍須|仍需|now use/i.test(raw))) continue;
       if (/工具|技能|子代理|叫用|tool|skill|agent|`[$/]/i.test(raw)) {
-        for (const [, prefix, name] of raw.matchAll(/`([$/]?)([\w-]+(?::[\w-]+)?)`/g)) {
+        for (const matchToken of raw.matchAll(/`([$/]?)([\w-]+(?::[\w-]+)?)`/g)) {
+          const [,prefix,name] = matchToken;
           if (name.startsWith('-')) continue;
+          // 明示叫用、前綴及已知名稱優先，避免同一行中的真實技能被元件名稱掩蓋。
+          if (!prefix && !name.includes(':') && !names.claude.known.has(name) && !names.codex.known.has(name) &&
+              /^(?:(?:nb|mat|ng|nz)-[\w-]+|imports|exports|providers|declarations|boolean|string|number|int|void|true|false|null|undefined|any)$/i.test(name) &&
+              !/(?:叫用|呼叫|執行|使用技能|invoke|run)\s*$/i.test(raw.slice(0,matchToken.index))) continue;
           if (!prefix && !name.includes(':') &&
               (/^(Read|Write|Edit|Bash|Grep|Glob|Task|Agent|WebFetch|WebSearch|TodoWrite|exec_command|apply_patch|git|npm|node|npx|gh)$/.test(name) ||
                (/[a-z][A-Z]|_/.test(name) && !names.claude.known.has(name) && !names.codex.known.has(name)))) continue;

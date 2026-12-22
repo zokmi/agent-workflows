@@ -34,8 +34,13 @@ export function marketplaceGroups(plugins) {
 
 /** 以相對路徑及原始位元組比對技能資源，不執行腳本或追隨連結。 */
 function resources(directory) {
-  const parts = new Map();
-  let entries = 0, bytes = 0;
+  const parts = new Map(), signals = new Map();
+  /** 只保留行為相關片段的摘要，不輸出命令或文件正文。 */
+  function signal(kind,key,value) {
+    if (!signals.has(kind)) signals.set(kind,createHash('sha256'));
+    signals.get(kind).update(JSON.stringify([key,value]));
+  }
+  let entries = 0, bytes = 0, markdownBytes = 0, markdownLines = 0;
   /** 限制每份技能的深度、項目及總量，不能完整讀取時保留未知。 */
   function walk(dir,prefix,depth) {
     if (depth>20) throw new Error();
@@ -53,14 +58,31 @@ function resources(directory) {
       else {
         bytes += info.size;
         if (!info.isFile() || info.nlink!==1 || bytes>64*1024*1024) throw new Error();
-        digest.update(createHash('sha256').update(readFileSync(path)).digest());
+        const data = readFileSync(path);
+        const hash = createHash('sha256').update(data).digest();
+        digest.update(hash);
+        if (info.mode & 0o111) signal('permissions',key,info.mode & 0o111);
+        if (['scripts','lib','bin'].includes(kind) || /\.(?:[cm]?js|ts|py|ps1|sh|cmd|bat)$/i.test(key)) {
+          signal('scripts',key,hash.toString('hex'));
+        } else if (/\.md$/i.test(key)) {
+          markdownBytes += data.length;
+          if (markdownBytes > 4*1024*1024) throw new Error();
+          // 逐行走訪，避免大量短行放大記憶體用量。
+          for (const [line] of data.toString('utf8').matchAll(/[^\r\n]+/g)) {
+            if (++markdownLines > 100000) throw new Error();
+            if (/allowed-tools|permissions?|授權|權限|允許|禁止/i.test(line)) signal('permissions',key,line);
+            if (/^\s*(?:\d+[.)]|#{1,6}\s)|\b(?:must|require[ds]?|fail|pass|blocked)\b|必須|應先|不得|審查|驗收/i.test(line)) signal('workflow',key,line);
+          }
+          signal('documentation',key,hash.toString('hex'));
+        } else signal('resources',key,hash.toString('hex'));
       }
     }
   }
   try {
     walk(directory,'',0);
     if (!parts.has('SKILL.md')) return null;
-    return new Map([...parts].map(([k,h])=>[k,h.digest('hex')]));
+    return {parts:new Map([...parts].map(([k,h])=>[k,h.digest('hex')])),
+      signals:new Map([...signals].map(([k,h])=>[k,h.digest('hex')]))};
   } catch { return null; }
 }
 
@@ -96,9 +118,13 @@ export function resourceGroups(claude,codex) {
       result.push({sources,state:'unknown',differences:[]});
       continue;
     }
-    const keys = new Set(snapshots.flatMap(s=>[...s.keys()]));
-    const differences = [...keys].filter(key=>new Set(snapshots.map(s=>s.get(key))).size>1).sort();
-    result.push({sources,state:differences.length?'different':'identical',differences});
+    /** 逐類比較，缺少該類別也算差異。 */
+    function changed(field) {
+      const keys = new Set(snapshots.flatMap(s=>[...s[field].keys()]));
+      return [...keys].filter(key=>new Set(snapshots.map(s=>s[field].get(key))).size>1).sort();
+    }
+    const differences = changed('parts');
+    result.push({sources,state:differences.length?'different':'identical',differences,impact:changed('signals')});
   }
   return result;
 }

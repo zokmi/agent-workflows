@@ -23,7 +23,7 @@ const usage = `用法：
   agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
   agent-roster trend <最早報告> <其後報告…> [--format json|markdown]
   agent-roster report <報告或 -> [--before <舊報告>] [--format json|markdown]
-  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>… | --memory-index <JSON> --memory-root <目錄>] [--versions <JSON>] [--skill-checks <JSON>] [--reviewers <JSON>] [--review-checks <JSON> --claude-session-id <代號> --codex-session-id <代號>] [--hook-checks <JSON>]
+  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>… | --memory-index <JSON> --memory-root <目錄>] [--versions <JSON>] [--skill-checks <JSON>] [--reviewers <JSON>] [--review-checks <JSON> --claude-session-id <代號> --codex-session-id <代號>] [--hook-checks <JSON>] [--execution-checks <JSON>]
   agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
   agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
@@ -74,7 +74,7 @@ function readRuntime(file) {
 /** 解析 detect 與 audit 共用的選項。 @param {string[]} args */
 function scanOptions(args, comparison = false) {
   const { values } = parseArgs({ args, options: {
-    ...(comparison ? { 'claude-available': { type: 'string' }, 'skill-checks': { type: 'string' }, reviewers: { type: 'string' }, 'review-checks': { type:'string' }, 'claude-session-id': { type:'string' }, 'codex-session-id': { type:'string' }, 'hook-checks': { type: 'string' }, versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, 'memory-index': { type: 'string' }, 'memory-root': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
+    ...(comparison ? { 'claude-available': { type: 'string' }, 'skill-checks': { type: 'string' }, reviewers: { type: 'string' }, 'review-checks': { type:'string' }, 'claude-session-id': { type:'string' }, 'codex-session-id': { type:'string' }, 'hook-checks': { type: 'string' }, 'execution-checks': { type:'string' }, versions: { type: 'string' }, 'codex-plugins': { type: 'string' }, 'memory-index': { type: 'string' }, 'memory-root': { type: 'string' }, memory: { type: 'string', multiple: true } } : {}),
     agent: { type: 'string', default: 'claude' }, home: { type: 'string' }, project: { type: 'string' },
     available: { type: 'string' }, file: { type: 'string', multiple: true },
   } });
@@ -98,7 +98,8 @@ function scanOptions(args, comparison = false) {
     throw new Error('記憶清單與根目錄須成對指定，不可混用 --memory');
   }
   const hookChecks = values['hook-checks'] !== undefined ? readChecks(values['hook-checks']) : [];
-  return { reviewChecks, sessionIds, hookChecks, memoryIndex, memoryRoot, claudeAvailable, skillChecks, reviewers, versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
+  const executionChecks = values['execution-checks']===undefined ? [] : readChecks(values['execution-checks']);
+  return { executionChecks, reviewChecks, sessionIds, hookChecks, memoryIndex, memoryRoot, claudeAvailable, skillChecks, reviewers, versions, runtime, memory: values.memory, agent, home: resolve(values.home ?? homedir()), project: values.project ? resolve(values.project) : gitRoot(), available, extra: values.file ?? [] };
 }
 
 /** 執行子命令並回傳退出碼。 @param {string[]} argv */

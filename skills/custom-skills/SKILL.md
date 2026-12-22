@@ -187,3 +187,13 @@ description: 核對本機專案文件的注意事項。
 - 缺政策、版本不符或 doctor 有問題時建議 review。有效期剩 30 天內提醒複查，到期當天視為過期。未指定日期不依檔案時間推測。
 - 到期且仍啟用建議 disable。已停用則建議 archive，先備份並驗證歷史後才標記 archived。已封存仍啟用也應先停用。已封存、停用且有效期超過 30 天時，restore 代表可評估恢復使用，先確認需要、來源與版本，再依授權 enable 或從備份還原。其餘情況維持或複核。
 - 僅提供建議，不寫入政策、不接受 --apply。政策留在私人目錄，兩端共用。過期不會自動移除技能。
+
+## 案例索引修正預覽
+
+兩端都可執行下列唯讀指令。保留前後清單的 identity，先確認來源摘要及適用主題。
+
+```sh
+node bin/custom-skills.mjs case-preview current.json --baseline previous.json --topic branch --catalog references/catalog.md
+```
+
+edits 中的 record 是新版清單序號，line 是索引行號，均從 1 起算。add 表示漏列，rename 依舊專案與檔名及穩定身分定位改名項，review 表示核對內容變動，review-stale 和 review-duplicate 提示失效與重複行，resolve 提示同名歧義。改名同時異動時另查 changed。先人工確認歧義及封存狀態，再依授權編輯私人來源、執行 case-check 並依同步流程更新兩端。預覽不寫檔、不傳輸，也不接受 --apply。

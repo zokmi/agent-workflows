@@ -80,11 +80,11 @@ function main() {
   }
   if (values.policy!==undefined) throw new Invalid('只有生命週期檢查可指定 --policy');
   const caseFlags = ['baseline','catalog','topic'];
-  if (action==='case-check') {
+  if (action==='case-check' || action==='case-preview') {
     if (positionals.length!==2 || Object.keys(values).some(k=>k!=='home' && !caseFlags.includes(k))) {
       throw new Invalid('案例索引健檢僅接受清單、前版、主題和索引');
     }
-    return caseCheck(local(arg),values);
+    return caseCheck(local(arg),values,action==='case-preview');
   }
   if (caseFlags.some(k=>Object.hasOwn(values,k))) throw new Invalid('案例索引選項不可用於其他操作');
   const schedule = ['days','watch','memory-root'];

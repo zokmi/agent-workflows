@@ -1,5 +1,5 @@
 import { hookPurpose } from './hook-coverage.mjs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { createReader, userEntries } from './fs-guard.mjs';
 import { scanSkills } from './inventory.mjs';
 import { pathKey, realRoot, safeRealPath } from './paths.mjs';
@@ -146,6 +146,7 @@ export function ruleOverlap(home, project, memory, files, scanMemory, readMemory
   // discoverFiles 回傳實際路徑，指定記憶可能仍經過家目錄或專案別名。
   const logical = project ? [home, project] : [home];
   const roots = [...new Set([...logical, ...logical.map(realRoot)])];
+  const projectPrefix = project && pathKey(realRoot(project))+sep;
   const rules = new Map();
   const visited = new Set();
   const scanned = new Set();
@@ -174,17 +175,24 @@ export function ruleOverlap(home, project, memory, files, scanMemory, readMemory
       const distinct = new Map();
       const skill = /[\\/]skills[\\/]/i.test(path);
       const plugin = pluginDocs.has(id);
-      let managed = false;
+      let managed = false, number = 0;
       for (const raw of text.split(/\r?\n/)) {
+        number++;
         const line = raw.trim().replace(/\s+/g, ' ');
         if (/^<!-- workflow-config:begin sha256=[a-f0-9]{64} -->$/.test(line)) managed = true;
         if (line==='<!-- workflow-config:end -->') managed = false;
         if (line.length < 20 || /^(#|<!--|\x60{3})/.test(line)) continue;
         // 同檔只計一次，任一次位於管理區塊外便須核對手動來源。
-        distinct.set(line,managed && distinct.get(line)!==false);
+        if (!distinct.has(line) || (distinct.get(line).managed && !managed)) distinct.set(line,{managed,number});
       }
-      for (const [line,onlyManaged] of distinct) {
+      for (const [line,{managed:onlyManaged,number:lineNumber}] of distinct) {
         const counts = rules.get(line) ?? { docs: 0, memories: 0, managed: 0, skill: 0, plugin: 0 };
+        if (!remembered && !plugin && !skill) {
+          const scope = projectPrefix && id.startsWith(projectPrefix) ? 'project' :
+            /[\\/]\.codex[\\/]/i.test(path) ? 'codex' : /[\\/]\.claude[\\/]/i.test(path) ? 'claude' : 'user';
+          const file = /^(AGENTS|CLAUDE|RTK)\.md$/i.test(basename(path)) ? basename(path) : 'import';
+          (counts.locations ??= []).push({scope,file,document:index+1,line:lineNumber,managed:onlyManaged});
+        }
         if (!remembered && plugin) counts.plugin++;
         else if (!remembered && skill) counts.skill++;
         else if (!remembered && onlyManaged) counts.managed++;
@@ -195,12 +203,14 @@ export function ruleOverlap(home, project, memory, files, scanMemory, readMemory
   }
   const counts = [...rules.values()];
   const repeated = counts.filter(c=>c.docs>1);
+  const manualOrigins = [];
   const ruleSources = {managed:0,pluginDocs:0,skillDocs:0,manual:0};
   for (const row of repeated) {
     const key = row.plugin ? 'pluginDocs' : row.skill ? 'skillDocs' : row.managed===row.docs ? 'managed' : 'manual';
     ruleSources[key]++;
+    if (key==='manual') manualOrigins.push(row.locations);
   }
-  return { memoryFiles: scanned.size, ruleSources, duplicateRuleLines: repeated.length,
+  return { memoryFiles: scanned.size, ruleSources, manualOrigins, duplicateRuleLines: repeated.length,
     memoryRuleLines: counts.filter(c => c.docs && c.memories).length,
     duplicateMemoryLines: counts.filter(c => c.memories > 1).length };
 }
