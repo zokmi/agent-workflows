@@ -110,3 +110,14 @@ test('Claude 只匯入共用政策，開發流程委派審查與收尾細節給�
   assert.ok(lifecycle.includes('worktree.md'));
   assert.ok(lifecycle.includes('ci-watch.mjs'));
 });
+
+test('開發流程在 DTO 欄位變更時也指向權限檢查指南', async () => {
+  const flow = await readFile(new URL('skills/development-workflow/SKILL.md', root), 'utf8');
+  assert.match(flow, /DTO 欄位[^。\n]*\]\(references\/access-control\.md\)/);
+});
+
+test('資安指南明定匿名端點必須按 IP 限流並連結逐端點檢查', async () => {
+  const guide = await readFile(new URL('skills/development-workflow/references/security.md', root), 'utf8');
+  assert.match(guide, /匿名端點必須依 IP 分區限流/);
+  assert.match(guide, /\]\(access-control\.md\)/);
+});

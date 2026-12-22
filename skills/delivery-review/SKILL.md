@@ -83,7 +83,7 @@ node bin/candidate.mjs origin/develop --feature --session codex.txt --agent code
 按 reviews 和專案額外要求平行啟動獨立唯讀審查，沒有並行能力時對同一份候選依序執行。提供候選、範圍、需求與證據位置，保留 reviewer 的獨立判斷。優先使用原技能。缺少時使用已授權的等效流程，可派 readonly-auditor 或通用唯讀代理。
 
 - 一般審查逐項核對需求、差異與呼叫者、契約相容性、錯誤處理、回歸風險及測試缺口。
-- 資安審查依 [security.md](../development-workflow/references/security.md) 查權限、輸入、資料流、機密、匿名限流和適用掃描，標明未涵蓋項目。
+- 資安審查依 [security.md](../development-workflow/references/security.md) 查權限、輸入、資料流、機密、匿名限流和適用掃描，權限變更另依 [access-control.md](../development-workflow/references/access-control.md) 逐端點核對，標明未涵蓋項目。
 - ISO 必須對照控制項與證據。BDD 由未參與撰寫者依插件規則核對需求、標籤、斷言、覆蓋與 lint。SQL 分開記錄靜態與隔離實測結果。
 
 ## 4. 核對結果
