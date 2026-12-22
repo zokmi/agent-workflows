@@ -11,6 +11,8 @@ try {
   let agent;
   let reviewers;
   let checks;
+  let reviewChecks;
+  let sessionId;
   const allowed = new Map();
   let verify = false;
   let proofs;
@@ -25,6 +27,12 @@ try {
     } else if (arg === '--session' && !session) {
       session = args.shift();
       if (!session || (session !== '-' && session.startsWith('-'))) throw new Error('缺少會話清單');
+    } else if (arg === '--review-checks' && !reviewChecks) {
+      reviewChecks = args.shift();
+      if (!reviewChecks || reviewChecks.startsWith('-')) throw new Error('缺少審查實測');
+    } else if (arg === '--session-id' && !sessionId) {
+      sessionId = args.shift();
+      if (!sessionId || sessionId.startsWith('-')) throw new Error('缺少會話代號');
     } else if (arg === '--skill-checks' && !checks) {
       checks = args.shift();
       if (!checks || checks.startsWith('-')) throw new Error('缺少技能實測');
@@ -48,11 +56,12 @@ try {
     else throw new Error('參數錯誤');
   }
   if (!base || base.startsWith('-')) throw new Error('缺少基準');
-  if ((agent || reviewers || checks) && !(agent && (reviewers || checks) && session)) throw new Error('請指定端別、健檢資料與會話清單');
+  if (!!reviewChecks!==!!sessionId) throw new Error('請一併指定審查實測及會話代號');
+  if ((agent || reviewers || checks || reviewChecks) && !(agent && (reviewers || checks || reviewChecks) && session)) throw new Error('請指定端別、健檢資料與會話清單');
   if ((session && capabilities) || (allowed.size && !session)) throw new Error('須單獨使用會話清單');
   if ((session || capabilities) && (proofs || verify)) throw new Error('能力規劃與證據操作須分開');
   const result = snapshot(base, flags);
-  if (capabilities || session) result.plan = reviewPlan(result.reviews, capabilities, session, allowed, {agent,reviewers,checks});
+  if (capabilities || session) result.plan = reviewPlan(result.reviews, capabilities, session, allowed, {agent,reviewers,checks,reviewChecks,sessionId});
   if ((expected && result.fingerprint !== expected) || (verify && !verified(process.cwd(), result))) {
     process.exitCode = 1;
   } else if (proofs) record(base, flags, result, proofs);

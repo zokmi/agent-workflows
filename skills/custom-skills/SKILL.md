@@ -104,6 +104,24 @@ node bin/custom-skills.mjs memory-update <清單.json> --memory-root <projects�
 - identity 沿用既有 64 位小寫十六進位識別碼，缺少時以 NFC 正規化再轉小寫的 `project/memory/file` 計算 SHA-256。同專案舊檔消失且新舊內容摘要各自唯一吻合才承接舊身份。內容重複或改名同時改寫時分列缺少和新增。缺檔保留 missing 標記，suggest 略過。缺少舊 sha256 視同內容待核對。
 - 只在家目錄的 `.agent-workflows/inventories/` 新建私人清單，output 相對家目錄。保留未變紀錄，異動或復現的紀錄重設為待確認、清空舊技能配對與封存判斷。新版只含前版內容摘要 previous 和 records，原清單保留分支查核等歷史資料，不修改記憶或自動封存。請將新版路徑交給 suggest、memory-check 或 [agent-roster compare](../agent-roster/SKILL.md) 的 --memory-index。舊排程不會自動換檔。
 
+### 核准排程改用新版清單
+
+在 Claude Code 或 Codex 都使用排程原先指定的家目錄、清單和記憶根目錄。先備份，依上節產生新版並人工核對。可以補分類，保留 previous、順序、身份、檔名、缺檔標記與檔案摘要。只有核准後才將第二次預覽的 digest 帶入寫入指令。
+
+```sh
+node bin/custom-skills.mjs memory-baseline <原排程清單> --memory-root <projects絕對路徑> --next <核對後的新版>
+node bin/custom-skills.mjs memory-baseline <原排程清單> --memory-root <projects絕對路徑> --next <核對後的新版> --expect <本次digest> --apply
+node bin/custom-skills.mjs memory-check <原排程清單> --memory-root <projects絕對路徑> --days 7
+```
+
+切換前會重讀原清單所列專案的記憶，範圍與 memory-update 相同。來源或結果已改變時重新產生並預覽。新基準以摘要保存於家目錄的 `.agent-workflows/baselines/`。保留原檔、歷史版本與舊報告。核准輸出的 output 相對家目錄，可用於 suggest、case-check 與 agent-roster compare。
+
+相同家目錄、原清單路徑與根目錄的 memory-check 和 memory-update 會採用 active 所指的核准摘要，新基準首次檢查立即到期。下次增量仍指定原排程清單。其他根目錄與未提供根目錄的檢查不受影響。
+
+核准資料損壞、快照仍在卻缺少 active.json，或原檔不符時會停止。先暫停該排程，核對並還原該範圍的備份。首次寫入中斷且確定從未成功核准時，保存該範圍目錄後移至備份位置，再重新預覽及核准。不可依檔案日期自動挑選快照。
+
+不會修改作業系統排程。原排程必須執行支援此功能的 CLI，若固定舊插件路徑需另行更新。已執行的 --watch 程序也要使用支援此功能的版本，會在下次檢查重新讀取基準。
+
 ## 私人技能案例索引健檢
 
 先以 memory-update 取得最新清單，對新記憶人工補上 topic。兩端皆可唯讀核對每個私人技能的本機索引。前版使用上次整理索引時的清單。

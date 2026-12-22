@@ -50,7 +50,10 @@ function summarize(files, inventory, settings, available, purposes) {
 }
 
 /** 合併相同插件 ID，比較兩端的設定與工作流覆蓋。 */
-export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, hookChecks = [], skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
+export function compare({ home, project, available, claudeAvailable, runtime, versions, reviewers, reviewChecks, sessionIds = {}, hookChecks = [], skillChecks = [], memoryIndex, memoryRoot, memory = [] }) {
+  const strict = reviewChecks!==undefined;
+  if (strict && !available && !claudeAvailable) throw new Error('審查實測需要會話清單');
+  const now = Date.now();
   const listed = runtimePlugins(runtime);
   const user = createReader(home);
   const local = project && createReader(project);
@@ -101,11 +104,15 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
   b.skillHealth = skillHealth('codex',copies,available,skillChecks);
   const auditor = inventory.items.some(item => item.enabled && item.type === 'agent' && item.name === 'readonly-auditor');
   for (const [report, names] of [[a, claudeAvailable], [b, available]]) {
+    const agent = report===a?'claude':'codex';
+    const sessionId = sessionIds[agent];
+    if ((sessionId!==undefined)!==(strict && !!names)) throw new Error('請逐端提供審查實測對應的會話代號及清單');
     if (names || reviewers!==undefined) report.reviewPlan = checkedRoutes(names ?? [],{
-      agent:report===a?'claude':'codex',reviewers,health:report.skillHealth,
+      agent,reviewers,health:report.skillHealth,sessionId,now,reviewChecks:names ? reviewChecks : undefined,
     });
+    if (strict && names) report.reviewChecksApplied = true;
     const candidates = names ? report.reviewPlan.filter(row => row.candidate).map(row => row.review)
-      : report === a && auditor ? auditorReviews : [];
+      : !strict && report === a && auditor ? auditorReviews : [];
     report.reviewAlternatives = [...new Set(report.findings.map(item => item.ref))]
       .filter(ref => candidates.includes(ref))
       .map(review => ({ review, provider: 'readonly-auditor', requiresApproval: true }));
@@ -130,7 +137,7 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
     marketplaceGroups: marketplaceGroups(plugins),
     resourceGroups: resourceGroups(inventory.items,copies),
     ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),
-    hookCoverage: hookCoverage(claudeHooks,codexHooks,hookChecks),
+    hookCoverage: hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache}),
     hookDifferences: {
       claudeOnly: a.hooks.filter(event => !b.hooks.includes(event)),
       codexOnly: b.hooks.filter(event => !a.hooks.includes(event)),
