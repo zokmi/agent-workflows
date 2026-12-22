@@ -14,6 +14,12 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 
 `git-push` 和 `git-pull` 可透過私人 GitHub 或本機 bare 倉庫同步單一技能。`memory-check` 可按 UTC 日期間隔建立本機報告，搭配 `--apply --watch` 在前景持續健檢。兩端共用登記與到期紀錄，操作前請依[自訂技能管理指引](skills/custom-skills/SKILL.md)預覽並確認範圍。
 
+### 雙端審查與排程核對
+
+- [agent-roster compare](skills/agent-roster/SKILL.md) 與 [delivery-review](skills/delivery-review/SKILL.md) 支援 `--review-checks`。以當輪會話代號及實測時間辨識過期、停用與未核實的審查能力。等效人選仍須逐項授權。
+- `agent-roster compare --hook-checks` 可匯入放行、詢問、拒絕和阻擋案例，並列安裝、登記與實際觸發結果。
+- [custom-skills memory-baseline](skills/custom-skills/SKILL.md#核准排程改用新版清單) 可在預覽和核准後讓原排程採用新版記憶清單，保留舊清單與舊報告。
+
 ## 兩端共用規範
 
 v0.2.15 新增 [workflow-config](skills/workflow-config/SKILL.md)，Codex 用 `$workflow-config`，Claude Code 插件用 `/agent-workflows:workflow-config`，直接安裝用 `/workflow-config`。以下命令從原始碼根目錄執行。

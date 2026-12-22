@@ -4,6 +4,7 @@ import { hash, inventoryRows, memoryKey } from '../../agent-roster/lib/memory-in
 import { pathKey } from '../../agent-roster/lib/paths.mjs';
 import { Conflict, Invalid, local, read } from './source.mjs';
 import { groupSuggestions } from './suggest.mjs';
+import { approveBaseline, currentBaseline } from './baseline.mjs';
 
 /** 只列舉已登記專案內的記憶。拒絕連結及正規化後相同的路徑。 */
 function currentFiles(root,records) {
@@ -71,12 +72,32 @@ function reconcile(previous,files) {
   return {records,changes};
 }
 
-/** 用預覽摘要綁定輸入、目的地與結果，只建立新版清單，不覆寫原始檔。 */
-export function memoryUpdate({home,file,root,apply,expect}) {
+/** 新清單可補人工分類，但不能更動增量辨識出的檔案、身份及內容摘要。 */
+function baselineCandidate(options) {
+  const {raw,source} = currentBaseline(options);
+  const previous = inventoryRows(JSON.parse(raw).records);
+  groupSuggestions(previous);
+  const next = read(options.next);
+  const data = JSON.parse(next);
+  if (data.previous!==hash(raw)) throw new Conflict('新版未接續現行基準');
+  const rows = inventoryRows(data.records);
+  groupSuggestions(rows);
+  const {records,changes} = reconcile(previous,currentFiles(options.root,previous));
+  const fields = ['identity','project','file','sha256','missing'];
+  if (rows.length!==records.length || rows.some((row,i)=>fields.some(key=>row[key]!==records[i][key]))) {
+    throw new Conflict('清單與本機記憶增量不符，請重新產生新版');
+  }
+  return {source,raw:next,changes,total:rows.length};
+}
+
+/** 用預覽摘要綁定輸入、目的地與結果。建立清單與切換排程須分開核准。 */
+export function memoryUpdate(options) {
+  const {home,file,root,apply,expect,next} = options;
   if (!!apply!==(expect!==undefined) || (apply && !/^[a-f0-9]{64}$/.test(expect))) {
     throw new Invalid('寫入須同時提供 --apply 與預覽摘要 --expect');
   }
-  const raw = read(file);
+  if (next!==undefined) return approveBaseline(options,()=>baselineCandidate(options));
+  const {raw,active} = currentBaseline(options);
   const previous = inventoryRows(JSON.parse(raw).records);
   groupSuggestions(previous);
   const {records,changes} = reconcile(previous,currentFiles(root,previous));
@@ -90,5 +111,5 @@ export function memoryUpdate({home,file,root,apply,expect}) {
     mkdirSync(dir,{recursive:true,mode:0o700});
     writeFileSync(local(join(home,output)),text,{flag:'wx',mode:0o600});
   }
-  return {action:'memory-update',digest,output,written:!!apply,total:records.length,...changes};
+  return {action:'memory-update',digest,output,written:!!apply,active,total:records.length,...changes};
 }

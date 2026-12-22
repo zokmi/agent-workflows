@@ -135,6 +135,26 @@ node bin/agent-roster.mjs compare --claude-available claude.txt --available code
 
 `reviewPlan` 優先採原生能力。替代僅限 code-review 和 security-review，任何條件不明、清單缺項、名稱有歧義或已辨識為停用、拒絕、自動呼叫被擋時維持 pending。equivalent 只表示依輸入可規劃人選，仍要依 delivery-review 逐項明示授權、執行並保存報告。
 
+### 審查能力與會話時效
+
+要確認本輪確有能力執行審查，在可信任的工作樹外準備 `--review-checks` JSON 陣列。逐項記錄隔離測試結果。用當輪另行取得的非機密代號比對，勿用帳號、憑證、私人對話或直接從舊檔複製代號。兩端可分開執行。
+
+```sh
+node bin/agent-roster.mjs compare --available codex.txt --codex-session-id cx-42 --claude-available claude.txt --claude-session-id cc-31 --review-checks checks.json --reviewers reviewers.json
+```
+
+```json
+[
+  {"agent":"claude","review":"code-review","provider":"code-review","sessionId":"cc-31","checkedAt":"2026-01-01T01:00:00Z","outcome":"passed"},
+  {"agent":"codex","review":"security-review","provider":"team:security","sessionId":"cx-42","checkedAt":"2026-01-01T01:03:00Z","outcome":"passed"}
+]
+```
+
+- 範例為歷史資料。用本輪 UTC 時間，精確到秒或三位毫秒。每端、每個審查與完整能力名稱只能有一筆。代號限 1～128 個英數字、底線或連字號。每份會話清單都須提供相應端的代號。
+- 以無副作用合成案例實際叫用各項審查，確認能指出已知問題才填 `passed`。能力遭拒、停用、實測失敗或結果未知分別填 `blocked`、`disabled`、`failed`、`unknown`。只看到名稱或啟動指令時仍為未知。
+- 只選用當輪清單列出、實測通過且未被停用或拒絕的能力。缺實測、會話不符、未來時間及滿 24 小時分別列為 `unverified`、`session-mismatch`、`future`、`expired`。設定或權限有變要重新實測並更換代號。替代者仍要核對 `--reviewers`。report 以短碼列出實測模式下的待審原因。
+- 省略實測參數沿用名稱盤點，不提供時效保證。差異或趨勢報告必須使用相同的實測端別。CLI 不會叫用模型或驗證輸入者身分。規劃結果不代表候選已通過審查。
+
 ### 補充安裝與記憶證據
 
 在任一端可執行 `codex plugin list --json | node "<本技能目錄>/bin/agent-roster.mjs" compare --codex-plugins -`。也可指定已取得的 UTF-8 JSON 檔，勿上傳原檔。無清單時 `pluginSource=config`，提供時為 `installed`，只採用 installed 中的名稱、來源名、版本及啟用狀態。此時 `runtime` 為 CLI 安裝快照，stateMismatch 優先用快照，已提供快照但缺列時 runtimeState 為 unlisted、stateMismatch 為 null，versionMismatch 改比兩端已啟用安裝版本，cacheMismatch 標示本機找不到對應版本。仍須用 --available 確認會話能力。
@@ -182,6 +202,22 @@ node bin/agent-roster.mjs compare --claude-available claude.txt --available code
 ```json
 [{"agent":"claude","purpose":"push-review","observed":"passed"},{"agent":"codex","purpose":"push-review","observed":"unknown"}]
 ```
+
+也可改用 `cases` 記錄隔離測試中的事件。先確認正確的觀測來源，分別測試應放行和應詢問或阻擋的操作。只記錄結果，不附原始命令、帳號、路徑或對話。
+
+```json
+[
+  {"agent":"claude","purpose":"push-review","cases":[
+    {"expected":"allow","triggered":true,"actual":"allow"},
+    {"expected":"ask","triggered":true,"actual":"ask"}]},
+  {"agent":"codex","purpose":"commit-review","cases":[
+    {"expected":"deny","triggered":false,"actual":null}]}
+]
+```
+
+同一端及用途只能選 `observed` 或 `cases` 其中一種格式。預期結果限 allow（放行）、ask（詢問）、deny（拒絕）、block（以結束碼阻擋），每種預期最多一次。未觸發時 actual 必須填 null。未觸發或不符預期算失敗，所有案例符合且同時涵蓋放行與至少一種保護結果才算通過，單向成功仍待確認。未實測時省略該筆，勿把沒有資料填成未觸發。
+
+矩陣分列已知腳本安裝證據 installed、啟用狀態 state、登記筆數 configured、是否有觸發 triggered、各案例 cases 與整體判定 observed。缺少安裝證據時 installed 為 null。Codex 需提供 `--codex-plugins` 並能核對相同版本快取。既有簡式觀測無法還原觸發細節。
 
 verifiedOnly 表示僅該端提供已通過的實測，另一端可能尚未測試。檔名、事件或掛載均不能證明 matcher、條件、信任狀態或執行效果一致。CLI 不執行 Hook。report 對實測失敗與僅另一端有登記且本端未驗過的項目保留短碼。
 

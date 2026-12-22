@@ -22,7 +22,7 @@ export function sessionNames(raw) {
 }
 
 /** 僅依本輪能力及逐項授權規劃，健檢未提供授權時只顯示候選人。 */
-export function reviewRoutes(available, reviews = [...aliases.keys()], equivalents = {}, blocked = new Set()) {
+export function reviewRoutes(available, reviews = [...aliases.keys()], equivalents = {}, blocked = new Set(), verify) {
   if (!Array.isArray(available) || !available.every(validName) || !equivalents ||
       typeof equivalents !== 'object' || Array.isArray(equivalents)) throw new Error('能力清單錯誤');
   const reserved = new Set([...aliases.keys(), ...aliases.values()].map(name => name.split(':').at(-1)));
@@ -39,17 +39,25 @@ export function reviewRoutes(available, reviews = [...aliases.keys()], equivalen
   return reviews.map(review => {
     const pending = { review, route: 'pending', provider: null };
     const matches = [review, aliases.get(review)].filter(selectable);
-    const native = matches.find(name => !ambiguous(name));
+    const verified = name=>!verify || verify(review,name)==='passed';
+    const native = matches.find(name => !ambiguous(name) && verified(name));
     if (native) return { review, route: 'native', provider: native };
     const provider = equivalents[review];
     if (selectable(provider)) {
       if (ambiguous(provider)) return { ...pending, reason: 'ambiguous' };
+      if (!verified(provider)) return { ...pending, reason: verify(review,provider) };
       return { review, route: 'equivalent', provider };
     }
+    const unchecked = matches.find(name=>!ambiguous(name));
+    if (unchecked) return { ...pending, reason: verify(review,unchecked) };
     if (matches.length) return { ...pending, reason: 'ambiguous' };
+    if (verify && [review,aliases.get(review),provider].some(name=>blocked.has(name) && available.includes(name))) {
+      return { ...pending, reason:'blocked' };
+    }
     if (provider) return { ...pending, reason: 'provider-unavailable' };
     if (auditorReviews.includes(review) && selectable('readonly-auditor')) {
       if (ambiguous('readonly-auditor')) return { ...pending, reason: 'ambiguous' };
+      if (!verified('readonly-auditor')) return { ...pending, reason: verify(review,'readonly-auditor') };
       return { ...pending, reason: 'approval-required', candidate: 'readonly-auditor' };
     }
     return { ...pending, reason: 'unavailable' };
@@ -61,10 +69,37 @@ const requirements = new Map([
   ['readOnly','read-only-required'], ['qualified','qualification-required'],
 ]);
 
+/** 核對當輪實測。僅以明示的會話代號比對，絕不從歷史檔案推定現行會話。 */
+function reviewVerifier(agent,sessionId,checks,now) {
+  const invalid = new Error('請核對審查實測及當輪會話代號');
+  const validId = id=>typeof id==='string' && /^[\w-]{1,128}$/.test(id);
+  if (!validId(sessionId) || !Array.isArray(checks) || !Number.isFinite(now)) throw invalid;
+  const results = new Map();
+  for (const row of checks) {
+    if (!row || !['claude','codex'].includes(row.agent) || !aliases.has(row.review) ||
+        !validName(row.provider) || !validId(row.sessionId) ||
+        !['passed','failed','blocked','disabled','unknown'].includes(row.outcome) ||
+        typeof row.checkedAt!=='string' || Object.keys(row).length!==6) throw invalid;
+    const time = Date.parse(row.checkedAt);
+    if (!Number.isFinite(time) || new Date(time).toISOString()!==row.checkedAt.replace(/(?<=:\d\d)Z$/,'.000Z')) throw invalid;
+    const id = [row.agent,row.review,row.provider].join('/');
+    if (results.has(id)) throw invalid;
+    const age = now-time;
+    const reason = row.sessionId!==sessionId ? 'session-mismatch' :
+      age<0 ? 'future' : age>=86400000 ? 'expired' :
+      row.outcome==='unknown' ? 'unverified' : row.outcome;
+    results.set(id,reason);
+  }
+  return (review,provider)=>results.get([agent,review,provider].join('/')) ?? 'unverified';
+}
+
 /** 逐端、逐項核對當輪人選。健檢資料不能代替交付時的命令列授權。 */
-export function checkedRoutes(names,{agent,reviews,reviewers,allowed,health=[]}) {
+export function checkedRoutes(names,{agent,reviews,reviewers,allowed,health=[],reviewChecks,sessionId,now=Date.now()}) {
+  const verify = reviewChecks!==undefined || sessionId!==undefined
+    ? reviewVerifier(agent,sessionId,reviewChecks,now) : undefined;
   const blocked = new Set(health.filter(r=>r.disabled || r.denied || r.automatic==='blocked').map(r=>r.name));
-  if (reviewers===undefined) return reviewRoutes(names,reviews,Object.fromEntries(allowed ?? []),blocked);
+  if (reviewers===undefined && !verify) return reviewRoutes(names,reviews,Object.fromEntries(allowed ?? []),blocked);
+  if (reviewers===undefined) reviewers = [];
   const invalid = new Error('審查人選格式錯誤');
   if (!Array.isArray(reviewers)) throw invalid;
   const rows = new Map();
@@ -79,7 +114,7 @@ export function checkedRoutes(names,{agent,reviews,reviewers,allowed,health=[]})
     if (agent===row.agent) rows.set(row.review,row);
   }
   const providers = Object.fromEntries([...rows].map(([name,row])=>[name,row.provider]));
-  return reviewRoutes(names,reviews,providers,blocked).map(plan=>{
+  return reviewRoutes(names,reviews,providers,blocked,verify).map(plan=>{
     if (plan.route!=='equivalent') return plan;
     const row = rows.get(plan.review);
     const pending = {review:plan.review,route:'pending',provider:null};
