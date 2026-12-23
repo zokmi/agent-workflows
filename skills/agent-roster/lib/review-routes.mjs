@@ -125,3 +125,20 @@ export function checkedRoutes(names,{agent,reviews,reviewers,allowed,health=[],r
     return plan;
   });
 }
+
+/** 依既有判定並列五項審查，實測通過只代表可叫用，不能代替候選審查。 */
+export function reviewCoverage(claude,codex,reviewers=[]) {
+  return [...aliases.keys()].map(review=>{
+    /** 僅使用該端該項的人選，不從另一端借用資格或授權。 */
+    function side(agent,report) {
+      const plan = report?.reviewPlan?.find(row=>row.review===review);
+      if (!plan) return {route:'pending',status:'no-session',missing:[]};
+      const row = reviewers.find(item=>item.agent===agent && item.review===review);
+      const missing = plan.route==='native' || (!row && !plan.candidate) ? [] :
+        [...requirements.keys()].filter(key=>row?.[key]!==true);
+      const status = plan.route==='pending' ? plan.reason : report.reviewChecksApplied ? 'verified' : 'planned';
+      return {route:plan.route,status,missing};
+    }
+    return {review,claude:side('claude',claude),codex:side('codex',codex)};
+  });
+}

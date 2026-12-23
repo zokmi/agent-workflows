@@ -37,3 +37,5 @@ Claude Code 和 Codex 遇到 Shell、容器路徑、文字編碼、工作樹連�
 ## 插件切版
 
 升級 Claude Code 或 Codex 插件時，依 [版本切換與舊快取檢查](references/lifecycle.md) 逐端執行 `node bin/cleanup-check.mjs`，保留舊版直到所有參照及新版功能已確認。
+
+若要將舊版移出快取，先依 [工作樹與發布檢查](references/lifecycle.md) 補上當輪程序快照，確認沒有使用中的標記，再以核准的預覽摘要執行可復原隔離。

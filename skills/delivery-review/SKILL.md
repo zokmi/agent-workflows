@@ -113,3 +113,7 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --verify
 ## 執行方式核對
 
 使用 agent-roster compare 的 --execution-checks 分開核對宿主自動觸發、腳本、手動驗證與 MCP 觀測。若宿主未登記保護，須在提交與推送前逐次執行本技能的 --verify。缺少目前候選的有效紀錄時暫停。腳本成功不能作為宿主觸發或正式審查通過的證據。
+
+## 跨端人選查核
+
+需要同時檢查 Claude Code 與 Codex 時，先用 [agent-roster](../agent-roster/SKILL.md) 的 compare 查看 reviewCoverage。依 missing 補齊授權、獨立性、唯讀及適任證據。verified 只代表有當輪叫用結果。提交前仍需核實候選指紋、審查人選、逐項授權及實際結論。

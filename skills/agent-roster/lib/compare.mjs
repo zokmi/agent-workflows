@@ -10,7 +10,7 @@ import { indexedMemories, verifiedText } from './memory-index.mjs';
 import { memoryScanner } from './memory.mjs';
 import { pathKey, realRoot } from './paths.mjs';
 import { detect } from './inventory.mjs';
-import { auditorReviews, checkedRoutes } from './review-routes.mjs';
+import { auditorReviews, checkedRoutes, reviewCoverage } from './review-routes.mjs';
 import { audit, discoverFiles } from './workflow-audit.mjs';
 
 // 單獨安裝或離線探測可能只複製 agent-roster，缺少政策來源時保留未知狀態。
@@ -114,7 +114,9 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
   const auditor = inventory.items.some(item => item.enabled && item.type === 'agent' && item.name === 'readonly-auditor');
   for (const [report, names] of [[a, claudeAvailable], [b, available]]) {
     const agent = report===a?'claude':'codex';
-    const sessionId = sessionIds[agent];
+    const timedHook = Array.isArray(hookChecks) && hookChecks.some(row=>row?.agent===agent && row.mode);
+    const sessionId = strict && names ? sessionIds[agent] : undefined;
+    if (sessionIds[agent]!==undefined && sessionId===undefined && !timedHook) throw new Error('會話代號缺少對應實測');
     if ((sessionId!==undefined)!==(strict && !!names)) throw new Error('請逐端提供審查實測對應的會話代號及清單');
     if (names || reviewers!==undefined) report.reviewPlan = checkedRoutes(names ?? [],{
       agent,reviewers,health:report.skillHealth,sessionId,now,reviewChecks:names ? reviewChecks : undefined,
@@ -141,10 +143,11 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
     }
   },index && ((file,i)=>verifiedText(file,index.selected[i])),new Set(pluginDocs.map(pathKey)));
   if (index) overlap.memoryScope = index.scope;
-  const coverage = hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache});
+  const coverage = hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache},sessionIds,now);
   const execution = executionHealth(executionChecks,{claude:a,codex:b},coverage,{claude:claudeAvailable,codex:available});
   const resources = new Map();
   return {
+    reviewCoverage: reviewCoverage(claudeAvailable && a,available && b,reviewers),
     workflowConfig: workflowStatus(home),
     plugins, claude: a, codex: b, overlap, memoryFindings,
     baseline: {
@@ -153,7 +156,7 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
         pathKey(realRoot(home)),project ? pathKey(realRoot(project)) : null,
         index ? index.scope : memory.map(pathKey),
         !!available,!!claudeAvailable,!!reviewers,
-        hookChecks.map(x=>[x.agent,x.purpose,x.cases ? x.cases.map(c=>c.expected).sort() : 'summary']).sort(),
+        hookChecks.map(x=>[x.agent,x.purpose,...(x.mode ? [x.mode] : []),x.cases ? x.cases.map(c=>c.expected).sort() : 'summary']).sort(),
         skillChecks.map(x=>[x.agent,x.name,Object.hasOwn(x,'automatic'),Object.hasOwn(x,'manual')]).sort(),
         execution.map(x=>[x.agent,x.name,x.mode]).sort(),
       ])).digest('hex'),
