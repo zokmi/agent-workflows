@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 
 const kinds = ['missing','ambiguous','disabled','disabledSkills','duplicates','duplicatePlugins','identicalSkills','duplicateHooks','similarHooks',
   'hookOnly','hookCoverage','stateMismatch','versionMismatch','cacheMismatch','memory','health','skillHealth',
-  'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines','reviewChecks','execution','impact'];
+  'duplicateRuleLines','memoryRuleLines','duplicateMemoryLines','reviewChecks','execution','impact','policyDrift','pluginReview'];
 
 /** 不回顯路徑與私人識別字，僅保留同範圍內可重複比對的短碼。 */
 function key(value) {
@@ -27,6 +27,10 @@ function snapshot(raw) {
   }
   for (const agent of ['claude','codex']) {
     const side = raw[agent];
+    if (raw.workflowConfig) {
+      const state = raw.workflowConfig[agent].state;
+      if (!['current','embedded','imported'].includes(state)) add(agent,'policyDrift',state);
+    }
     if (side.reviewChecksApplied) {
       for (const row of side.reviewPlan) {
         if (row.route==='pending') add(agent,'reviewChecks',[row.review,row.reason]);
@@ -77,6 +81,9 @@ function snapshot(raw) {
       add(row.agent,'execution',[row.name,row.mode,row.outcome,row.prerequisite]);
     }
   }
+  for (const row of raw.pluginReviews ?? []) {
+    if (row.action !== 'none') add('both','pluginReview',[row.sources,row.action]);
+  }
   for (const group of raw.resourceGroups ?? []) {
     for (const kind of group.impact ?? []) add('both','impact',[group.sources.map(s=>[s.agent,s.source,s.name]).sort(),kind]);
   }
@@ -89,6 +96,8 @@ function snapshot(raw) {
     if (analyzer!==2 || !/^[a-f0-9]{64}$/.test(scope) || typeof cacheAligned!=='boolean') throw new Error();
     inputs.push([analyzer,scope,cacheAligned]);
   }
+  if (raw.workflowConfig) inputs.push('policy-v1');
+  if (raw.pluginReviews) inputs.push('plugin-review-v1');
   const scope = key(inputs);
   return { scope, counts: Object.fromEntries([...counts].sort()) };
 }

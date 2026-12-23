@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { marketplaceGroups, resourceGroups } from './comparison-details.mjs';
+import { marketplaceGroups, pluginReviews, resourceGroups } from './comparison-details.mjs';
 import { hookCoverage } from './hook-coverage.mjs';
 import { executionHealth, skillHealth } from './capabilities.mjs';
 import { join } from 'node:path';
@@ -11,6 +12,13 @@ import { pathKey, realRoot } from './paths.mjs';
 import { detect } from './inventory.mjs';
 import { auditorReviews, checkedRoutes } from './review-routes.mjs';
 import { audit, discoverFiles } from './workflow-audit.mjs';
+
+// 單獨安裝或離線探測可能只複製 agent-roster，缺少政策來源時保留未知狀態。
+const policyModule = new URL('../../workflow-config/bin/workflow-config.mjs',import.meta.url);
+const workflowStatus = existsSync(policyModule) ? (await import(policyModule)).workflowStatus : () => ({
+  aligned:false, blocked:true, action:'inspect', claude:{state:'unknown'}, codex:{state:'unknown'},
+});
+
 
 /** 只認明確插件表和布林值。遇到多行字串停止解析，避免將內容當作設定。 */
 function codexStates(text = '') {
@@ -135,7 +143,9 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
   if (index) overlap.memoryScope = index.scope;
   const coverage = hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache});
   const execution = executionHealth(executionChecks,{claude:a,codex:b},coverage,{claude:claudeAvailable,codex:available});
+  const resources = new Map();
   return {
+    workflowConfig: workflowStatus(home),
     plugins, claude: a, codex: b, overlap, memoryFindings,
     baseline: {
       analyzer: 2,
@@ -150,7 +160,8 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
       cacheAligned: !Object.values(plugins).some(x=>x.codex.cacheMismatch),
     },
     marketplaceGroups: marketplaceGroups(plugins),
-    resourceGroups: resourceGroups(inventory.items,copies),
+    resourceGroups: resourceGroups(inventory.items,copies,resources),
+    pluginReviews: pluginReviews(plugins,inventory.items,copies,resources),
     ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),
     hookCoverage: coverage, execution,
     hookDifferences: {

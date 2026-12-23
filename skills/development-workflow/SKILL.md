@@ -33,3 +33,7 @@ Claude Code 和 Codex 遇到 Shell、容器路徑、文字編碼、工作樹連�
 | 7. 上傳截圖前 | `screenshot-verifier` | 附圖片路徑與每張要證明的說明；全部 PASS 才上傳或附入報告 |
 
 專案層級子代理（`<Git 根>/.claude/agents/`）依專案指令的觸發條件派出，與第 5 步的審查平行執行。
+
+## 插件切版
+
+升級 Claude Code 或 Codex 插件時，依 [版本切換與舊快取檢查](references/lifecycle.md) 逐端執行 `node bin/cleanup-check.mjs`，保留舊版直到所有參照及新版功能已確認。

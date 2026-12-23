@@ -13,3 +13,7 @@ description: 在 Claude Code 和 Codex 之間比對、預覽、同步及回復�
 4. 需要回復時只用本人保存的識別碼。先執行 `rollback --backup <識別碼> --dry-run`，核對清單並取得授權後移除 `--dry-run` 執行。同步後再編輯過的檔案會阻擋回復。原本不存在的檔案會移除，目錄與備份保留。
 
 結束碼 0 表示命令完成，唯讀健檢須另看 `blocked` 與 `aligned`。結束碼 2 表示參數、路徑、讀寫或衝突錯誤。只接受一般 UTF-8 指令檔，單檔上限 1 MiB。不處理外掛啟停、Hook、代理記憶和專案指令。
+
+## 插件更新後
+
+在新版執行 `agent-roster compare`，其 `workflowConfig` 與本技能共用唯讀判斷。遇到 `preview-sync` 先跑 `node bin/workflow-config.mjs sync --dry-run`，確認備份與授權才同步，再重跑健檢。遇到 `inspect` 先查私人修改、匯入來源或讀取失敗，不覆蓋原檔。
