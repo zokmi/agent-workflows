@@ -62,7 +62,9 @@ function resources(directory) {
         const hash = createHash('sha256').update(data).digest();
         digest.update(hash);
         if (info.mode & 0o111) signal('permissions',key,info.mode & 0o111);
-        if (['scripts','lib','bin'].includes(kind) || /\.(?:[cm]?js|ts|py|ps1|sh|cmd|bat)$/i.test(key)) {
+        if (/(?:^|\/)(?:tests?|__tests__)\//i.test(key) || /\.(?:spec|test)\.[^/]+$/i.test(key)) {
+          signal('tests',key,hash.toString('hex'));
+        } else if (['scripts','lib','bin'].includes(kind) || /\.(?:[cm]?js|ts|py|ps1|sh|cmd|bat)$/i.test(key)) {
           signal('scripts',key,hash.toString('hex'));
         } else if (/\.md$/i.test(key)) {
           markdownBytes += data.length;
@@ -87,8 +89,8 @@ function resources(directory) {
 }
 
 /** 同名或說明相同的技能分組檢查，每個目錄只讀一次。 */
-export function resourceGroups(claude,codex) {
-  const groups = new Map(), cache = new Map(), seen = new Set();
+export function resourceGroups(claude,codex,cache = new Map()) {
+  const groups = new Map(), seen = new Set();
   for (const [agent,items] of [['claude',claude],['codex',codex]]) {
     const visited = new Set();
     for (const item of items) {
@@ -125,6 +127,66 @@ export function resourceGroups(claude,codex) {
     }
     const differences = changed('parts');
     result.push({sources,state:differences.length?'different':'identical',differences,impact:changed('signals')});
+  }
+  return result;
+}
+
+/** 按插件及完整技能名稱建立索引，保留重複來源供判斷。 */
+function byPlugin(items) {
+  const table = new Map();
+  for (const item of items) {
+    if (!item.enabled || item.type !== 'skill' || !item.source.startsWith('plugin:')) continue;
+    const id = item.source.slice(7);
+    if (!table.has(id)) table.set(id,new Map());
+    const skills = table.get(id);
+    if (!skills.has(item.name)) skills.set(item.name,[]);
+    skills.get(item.name).push(item);
+  }
+  return table;
+}
+
+/** 僅比對兩端啟用的同名插件，跨市集及證據不足時先核對來源。 */
+export function pluginReviews(plugins, claude, codex, cache) {
+  const left = byPlugin(claude), right = byPlugin(codex);
+  const groups = new Map(), result = [];
+  for (const [id,info] of Object.entries(plugins)) {
+    if (!/^[\w-]+@[\w-]+$/.test(id)) continue;
+    const name = id.split('@')[0];
+    if (!groups.has(name)) groups.set(name,{claude:[],codex:[]});
+    const group = groups.get(name);
+    if (info.claude.state === 'enabled') group.claude.push(id);
+    if ((info.codex.runtime?.enabled ?? (info.codex.state === 'enabled'))) group.codex.push(id);
+  }
+  for (const [name,sources] of groups) {
+    if (!sources.claude.length || !sources.codex.length) continue;
+    const row = {name,sources,action:'verify-installation',versionMismatch:null,
+      impact:[],skills:[],claudeOnly:[],codexOnly:[]};
+    result.push(row);
+    if (sources.claude.length !== 1 || sources.codex.length !== 1) {
+      row.action = 'resolve-sources';
+      continue;
+    }
+    const [a] = sources.claude, [b] = sources.codex;
+    const x = plugins[a].claude.version, y = plugins[b].codex.runtime?.version;
+    if (!x || !y || plugins[b].codex.cacheMismatch) continue;
+    row.versionMismatch = x.replace(/^v/,'') !== y.replace(/^v/,'');
+    const first = left.get(a), second = right.get(b);
+    if (!first || !second) continue;
+    let unknown = false;
+    for (const skill of [...new Set([...first.keys(),...second.keys()])].sort()) {
+      const l = first.get(skill), r = second.get(skill);
+      if (!/^[\w:-]+$/.test(skill) || l?.length > 1 || r?.length > 1) { unknown = true; continue; }
+      if (!l || !r) { (l ? row.claudeOnly : row.codexOnly).push(skill); continue; }
+      const [pair] = resourceGroups(l,r,cache);
+      if (!pair || pair.state === 'unknown') unknown = true;
+      if (pair?.state !== 'identical') row.skills.push({name:skill,impact:pair?.impact ?? [],state:pair?.state ?? 'unknown'});
+    }
+    row.impact = [...new Set(row.skills.flatMap(s=>s.impact))].sort();
+    if (unknown) continue;
+    if (a !== b) row.action = 'verify-source';
+    else if (row.claudeOnly.length || row.codexOnly.length || row.impact.some(i=>i!=='documentation')) row.action = 'review-and-test';
+    else if (row.skills.length) row.action = row.impact.length ? 'review-docs' : 'review-and-test';
+    else row.action = row.versionMismatch ? 'align-version' : 'none';
   }
   return result;
 }

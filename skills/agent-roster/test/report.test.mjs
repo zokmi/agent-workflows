@@ -26,7 +26,7 @@ test('健檢報告在 JSON 與 Markdown 間比較新增、消失、持續及範�
   after.codex.duplicateHooks.push({ event: 'Stop', count: 2 });
   after.overlap.duplicateRuleLines = 3;
   const result = JSON.parse(run(after, '--before', path).stdout);
-  assert.deepEqual(result.delta.map(row => row.state).sort(), ['added','changed','removed']);
+  assert.deepEqual(result.delta.map(row => row.state).sort(), ['added','changed','removed','unchanged','unchanged']);
   assert.equal(result.delta.find(row => row.state === 'changed').before, 4);
   writeFileSync(path, JSON.stringify(result));
   assert.ok(JSON.parse(run(after, '--before', path).stdout).delta.every(row => row.state === 'unchanged'));
