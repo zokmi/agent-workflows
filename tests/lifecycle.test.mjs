@@ -69,6 +69,11 @@ test('發布按階段核對已審樹、六份版本、CI 來源及完整工作�
       headRefName: extra.headBranch ?? data.headBranch, headRefOid: sha, baseRefOid: sha },
   }));
   assert.equal(check('develop').status, 0);
+  const automatic = jobs.filter(job=>!job.name.includes('macos'));
+  assert.equal(check('develop', {jobs:automatic}).status, 0);
+  assert.equal(check('develop', {jobs:automatic.slice(0,-1)}).status, 1);
+  assert.equal(check('develop', {jobs:jobs.slice(0,-1)}).status, 1);
+  assert.equal(check('develop', {jobs:automatic,event:'workflow_dispatch'}).status, 1);
   assert.equal(check('main', { headBranch: 'develop' }).status, 0);
   assert.equal(check('develop', { pull_requests: [] }).status, 1);
   assert.equal(check('develop', { pull_requests: [{ number: 24, head: { sha }, base: { ref: 'develop', sha } }] }).status, 1);
@@ -81,5 +86,6 @@ test('發布按階段核對已審樹、六份版本、CI 來源及完整工作�
   assert.equal(check('tag', { headBranch: 'main', event: 'push' }).status, 1);
   const release = { headBranch: 'v1.2.3', event: 'push' };
   assert.equal(check('published', release).status, 1);
+  assert.equal(check('published', { ...release, jobs:[...automatic,{name:'release',conclusion:'success'}] }).status, 0);
   assert.equal(check('published', { ...release, jobs: [...jobs, { name: 'release', conclusion: 'success' }] }).status, 0);
 });
