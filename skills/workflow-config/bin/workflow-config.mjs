@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, openSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { realpathSync, closeSync, openSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -180,20 +181,8 @@ function restore(home, backup, dry) {
   return { changes: changes.map(change => change.agent), dryRun: dry };
 }
 
-/** 分離唯讀報告與含私人本文的寫入計畫。 */
-function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-    home: { type: 'string', default: homedir() }, backup: { type: 'string' }, 'dry-run': { type: 'boolean', default: false },
-  } });
-  const [command] = positionals;
-  const dry = values['dry-run'];
-  if (positionals.length !== 1 || !isAbsolute(values.home) || /^[\\/]{2}/.test(values.home) ||
-      !['status', 'compare', 'sync', 'rollback'].includes(command) ||
-      (command === 'rollback') !== (values.backup !== undefined) ||
-      (dry && !['sync', 'rollback'].includes(command))) throw new Error('usage');
-  const home = resolve(values.home);
-  if (!lstatSync(home).isDirectory()) throw new Error('unsafe');
-  if (command === 'rollback') return restore(home, values.backup, dry);
+/** 由同一份政策生成唯讀摘要及 CLI 內部使用的更新計畫。 */
+function inspect(home) {
   const policy = normalize(readFileSync(new URL('../references/AGENTS.md', import.meta.url), 'utf8'));
   const result = { version: hash(policy), changes: [] };
   const changes = [];
@@ -209,6 +198,35 @@ function main() {
   const states = [result.claude.state, result.codex.state];
   result.aligned = states.every(state => ['current', 'imported', 'embedded'].includes(state));
   result.blocked = states.some(state => ['conflict', 'unverified-import', 'stale-import'].includes(state));
+  return { result, changes };
+}
+
+/** 僅公開政策摘要與修復方向，不傳出原文及預計寫入內容。 */
+export function workflowStatus(home) {
+  try {
+    const {result} = inspect(home);
+    return {...result, action:result.blocked ? 'inspect' : result.aligned ? 'none' : 'preview-sync'};
+  } catch {
+    return {aligned:false, blocked:true, action:'inspect',
+      claude:{state:'unknown'}, codex:{state:'unknown'}};
+  }
+}
+
+/** 分離唯讀報告與含私人本文的寫入計畫。 */
+function main() {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+    home: { type: 'string', default: homedir() }, backup: { type: 'string' }, 'dry-run': { type: 'boolean', default: false },
+  } });
+  const [command] = positionals;
+  const dry = values['dry-run'];
+  if (positionals.length !== 1 || !isAbsolute(values.home) || /^[\\/]{2}/.test(values.home) ||
+      !['status', 'compare', 'sync', 'rollback'].includes(command) ||
+      (command === 'rollback') !== (values.backup !== undefined) ||
+      (dry && !['sync', 'rollback'].includes(command))) throw new Error('usage');
+  const home = resolve(values.home);
+  if (!lstatSync(home).isDirectory()) throw new Error('unsafe');
+  if (command === 'rollback') return restore(home, values.backup, dry);
+  const {result,changes} = inspect(home);
   if (command !== 'sync') return result;
   if (result.blocked) throw new Error('conflict');
   if (dry || !changes.length) return { ...result, dryRun: dry };
@@ -223,7 +241,14 @@ function main() {
   return { changes: result.changes, backup };
 }
 
-try {
+/** Node 預設會解析入口連結，兩端都使用實體路徑判定。 */
+function isEntry() {
+  if (import.meta.main !== undefined) return import.meta.main;
+  if (!process.argv[1] || process.argv[1] === '-') return false;
+  return realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url));
+}
+
+if (isEntry()) try {
   console.log(JSON.stringify(main()));
 } catch (error) {
   const known = ['usage', 'unsafe', 'backup', 'changed', 'conflict'];

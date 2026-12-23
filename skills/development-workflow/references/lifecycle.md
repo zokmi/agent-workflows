@@ -26,3 +26,39 @@
 在 zokmi/agent-workflows 執行 `node bin/ci-watch.mjs <run編號> <該次完整head SHA>`。預設只查一次。加 `--wait` 每 30 秒查詢一次，最多約一小時。等待中不取消、不改 runner。經使用者授權重試才加 `--retry-capacity`。若僅 macos-latest 被取消、沒有取得 runner、沒有執行步驟、GitHub 同時註明未取得 hosted runner 和 ARM64 容量不足，且其他必要工作成功，才重跑失敗工作。最多到第 3 輪，含先前手動重跑。除 PR 與 main push 外，重跑可能連帶正式發布，須確認已有發布授權並另加 `--allow-release`，否則回傳 inspect。
 
 只有 success 回傳 0，仍須用 release-check 核對該階段。waiting、submitted、capacity、timeout、changed 和 inspect 回傳 1，分別代表進行中、已送重跑、確認容量受限、等待到期、輪次變更及須查日誌。查詢錯誤回傳 2。未提供容量證據、實際步驟失敗或手動取消均不可當成容量重試。
+
+### 版本切換與舊快取檢查
+
+切換前備份設定、排程、Hook 及舊版，盤點所有專案與外部工具。切換後確認兩端新版可用，再以新的快照逐端檢查。以下從 development-workflow 技能目錄執行，將專案、插件及遞增的穩定版號換成實際值。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$project = (Resolve-Path 'C:\work\demo').Path
+$tasks = New-TemporaryFile
+$plugins = New-TemporaryFile
+try {
+  $actions = @(foreach ($task in (Get-ScheduledTask -ErrorAction Stop)) {
+    foreach ($a in $task.Actions) {
+      if (!$a.Execute) { throw '需另查非執行檔類型的排程' }
+      "$($a.Execute) $($a.Arguments) $($a.WorkingDirectory)"
+    }
+  })
+  # 確認目前帳號能列出相關排程後才標記 complete
+  @{complete=$true; actions=$actions} | ConvertTo-Json -Depth 4 | Set-Content $tasks.FullName -Encoding utf8
+  codex plugin list --json | Set-Content $plugins.FullName -Encoding utf8
+  if ($LASTEXITCODE) { throw '插件清單取得失敗' }
+  $common = @('--project',$project,'--plugin','agent-workflows@zokmi-workflows','--from','0.2.29','--to','0.2.30','--tasks',$tasks.FullName)
+  node bin/cleanup-check.mjs --agent claude @common
+  if ($LASTEXITCODE) { throw 'Claude Code 待確認' }
+  node bin/cleanup-check.mjs --agent codex @common --codex-plugins $plugins.FullName
+  if ($LASTEXITCODE) { throw 'Codex 待確認' }
+} finally {
+  Remove-Item -LiteralPath $tasks.FullName,$plugins.FullName
+}
+```
+
+快照含私人命令，只留本機。其他平台自行盤點 cron、launchd 等，提供 UTF-8 JSON `{"complete":true,"actions":[]}`，actions 每項含完整命令、參數及工作目錄，確定沒有排程才可留空。清單不完整時設 complete 為 false。
+
+檢查標準家目錄與指定專案的 Claude 設定、Codex config.toml、hooks.json、指令文件，以及目標插件 manifest 和 hooks/hooks.json。其他工具、包裝腳本及額外設定逐檔加 `--extra <檔案>`，多專案逐一重跑。僅比對靜態 plugins/cache/市場/插件/版本 路徑，跨端相同後綴也會提示。另查動態拼接、別名、非標準快取及執行中程序。
+
+退出碼 2 表示參數錯誤，1 表示有參照或證據不足，依 blockers 逐一查明再重跑。工具已自動清除舊版時，source 缺失須另行確認。0 及 ready=true 僅代表指定範圍通過。工具不刪檔，實際清理仍須取得授權、核對備份及重新確認版本和路徑。

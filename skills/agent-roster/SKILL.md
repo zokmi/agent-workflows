@@ -255,3 +255,11 @@ execution 分列觀測與前置條件。listed 為完整名稱可見性，restri
 baseline.analyzer 為分析規則版本。report 與 trend 區分家目錄、專案、記憶範圍、會話清單提供狀態、實測項目及插件清單與快取是否一致。變更範圍或從舊版升級時重新建立比較基準。cacheAligned 為 false 時先更新安裝清單再重掃，保留舊快照。相同範圍的結果變動仍能追蹤。
 
 每個技能的 Markdown 分析上限為 4 MiB 及 100,000 個非空行，超限時資源比較回報 unknown。不同的 Hook 預期決策集合或技能 automatic／manual 測試模式須重建比較基準。
+
+## 插件升級健檢
+
+在新版執行 `node bin/agent-roster.mjs compare --codex-plugins <本機清單檔>`，使用最新的 `codex plugin list --json` 輸出。兩個欄位皆唯讀。
+
+- `workflowConfig` 以執行副本內的規範檢查兩端全域指令。依 `action` 決定無需處理、預覽同步（preview-sync）或人工查明（inspect）。同步程序見 [workflow-config](../workflow-config/SKILL.md)。
+- `pluginReviews` 依啟用的同名插件列出來源、版本差異、單端技能與共用技能差異。先確認安裝證據（verify-installation）、多重來源（resolve-sources）或不同市場（verify-source）。只有版本不同時建議 align-version。只有文件改變時 review-docs。權限、腳本、測試或技能範圍不同時 review-and-test，在兩端分別重測。none 僅表示可見技能資源未發現差異，未驗證插件根目錄或實際執行行為。
+- `report` 以 policyDrift、pluginReview 短碼列出待處理項目。舊格式缺少檢查欄位時需重建同範圍基準。

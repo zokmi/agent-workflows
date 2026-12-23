@@ -199,3 +199,7 @@ claude plugin validate ./plugins/review-gate-hooks
 ```
 
 [GitHub Actions](.github/workflows/release.yml) 在 Windows、macOS 和 Linux 跑安裝、同步及發布封裝測試。發布前同步更新插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。三平台測試通過後才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。
+
+## 插件升級後驗證
+
+兩端均可執行 [agent-roster](skills/agent-roster/SKILL.md) 的 `compare`，檢查共用規範漂移與同名插件差異。移除舊快取前，逐端依 [版本切換與舊快取檢查](skills/development-workflow/references/lifecycle.md) 核對排程、設定及 Hook。
