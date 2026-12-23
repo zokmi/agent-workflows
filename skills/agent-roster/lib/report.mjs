@@ -64,7 +64,11 @@ function snapshot(raw) {
     if (item.codex.cacheMismatch) add('codex', 'cacheMismatch', id);
   }
   for (const row of raw.hookCoverage?.purposes ?? []) {
+    if (row.parity && row.parity!=='matched' && (row.claude.evidence || row.codex.evidence)) {
+      add('both','hookCoverage',[row.purpose,row.parity]);
+    }
     for (const agent of ['claude','codex']) {
+      if (row[agent].script==='failed') add(agent,'hookCoverage',[row.purpose,'script-failed']);
       if (row[agent].observed==='failed') add(agent,'hookCoverage',[row.purpose,'failed']);
       if (row.configuredOnly && row.configuredOnly!==agent && row[agent].observed!=='passed') {
         add(agent,'hookCoverage',[row.purpose,'unconfirmed']);

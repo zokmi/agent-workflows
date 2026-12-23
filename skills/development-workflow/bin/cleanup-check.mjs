@@ -1,6 +1,8 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { lstatSync, readdirSync, readFileSync, mkdirSync, renameSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { local, read } from '../../agent-roster/lib/local-file.mjs';
 import { pathKey, realRoot } from '../../agent-roster/lib/paths.mjs';
@@ -11,9 +13,10 @@ function options() {
   const string = {type:'string'};
   const {values:v} = parseArgs({options:{
     home:string, project:string, agent:string, plugin:string, from:string, to:string,
-    tasks:string, 'codex-plugins':string, extra:{type:'string',multiple:true},
+    processes:string, quarantine:{type:'boolean'}, expect:string, tasks:string, 'codex-plugins':string, extra:{type:'string',multiple:true},
   }});
   if (!['claude','codex'].includes(v.agent) || !/^[\w-]+@[\w-]+$/.test(v.plugin)) throw new Error();
+  if (!!v.quarantine!==(v.expect!==undefined) || (v.quarantine && (!v.processes || !/^[a-f0-9]{64}$/.test(v.expect)))) throw new Error();
   const versions = [v.from,v.to];
   if (versions.some(s=>!/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(s))) throw new Error();
   const next = v.to.split('.').map(Number);
@@ -27,27 +30,52 @@ function options() {
 }
 
 /** 拒絕舊目錄下的連結、特殊檔和過大的樹，檢查期間不執行任何內容。 */
-function checkTree(root) {
+function checkTree(root,digest) {
+  let bytes=0;
   let count = 0;
   /** 限制遞迴層數，並在往下走之前檢查檔案類型。 */
   function visit(dir,depth) {
     if (depth>32) throw new Error();
-    for (const entry of readdirSync(dir,{withFileTypes:true})) {
+    for (const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
       if (++count>20000 || entry.isSymbolicLink()) throw new Error();
-      if (entry.isDirectory()) visit(join(dir,entry.name),depth+1);
-      else if (!entry.isFile() || lstatSync(join(dir,entry.name)).nlink!==1) throw new Error();
+      const path=join(dir,entry.name);
+      const info=lstatSync(path);
+      if (info.isSymbolicLink()) throw new Error();
+      digest.update(JSON.stringify([path,info.mode,info.size,info.mtimeMs]));
+      if (info.isDirectory()) visit(path,depth+1);
+      else {
+        bytes+=info.size;
+        if (!info.isFile() || info.nlink!==1 || bytes>128*1024*1024) throw new Error();
+        digest.update(createHash('sha256').update(readFileSync(path)).digest());
+      }
     }
   }
   visit(local(root),0);
 }
 
-/** Windows PowerShell 的 UTF-8 快照可能包含 BOM。 */
-function snapshot(file,limit) {
-  return JSON.parse(read(file,limit).replace(/^\uFEFF/,''));
+/** PID 只做存活查詢。權限不足、非一般檔或無效標記都視為無法判定。 */
+function usage(root) {
+  const dir=local(join(root,'.in_use'));
+  const counts={active:0,stale:0};
+  if (!lstatSync(dir,{throwIfNoEntry:false})) return counts;
+  const markers=readdirSync(dir,{withFileTypes:true});
+  if (markers.length>4096) throw new Error();
+  for (const marker of markers) {
+    const pid=Number(marker.name);
+    if (!marker.isFile() || !/^[1-9]\d{0,9}$/.test(marker.name) || pid>2147483647) throw new Error();
+    try {
+      process.kill(pid,0);
+      counts.active++;
+    } catch (error) {
+      if (error.code!=='ESRCH') throw error;
+      counts.stale++;
+    }
+  }
+  return counts;
 }
 
 /** 以單一來源檢查全部安裝作用域，不接受快取資料夾代替安裝證據。 */
-function installed(v,target) {
+function installed(v,target,snapshot) {
   const same = path=>typeof path==='string' && isAbsolute(path) && pathKey(local(path))===pathKey(target);
   if (v.agent==='claude') {
     const data = snapshot(join(v.home,'.claude/plugins/installed_plugins.json'));
@@ -67,18 +95,31 @@ function check(v) {
   const suffix = ['.'+v.agent,'plugins','cache',market,name];
   const base = join(v.home,...suffix);
   const target = join(base,v.to);
+  const source=join(base,v.from);
+  const hash=createHash('sha256').update(JSON.stringify([source,target,v.project,v.extra ?? []]));
+  /** 將實際讀取的證據路徑與相同位元組納入確認摘要，換檔須重新預覽。 */
+  function evidence(file,limit) {
+    const path=local(file);
+    const value=read(path,limit);
+    hash.update(JSON.stringify([path,createHash('sha256').update(value).digest('hex')]));
+    return value.replace(/^\uFEFF/,'');
+  }
+  /** 接受含 BOM 的 Windows PowerShell JSON 快照。 */
+  function snapshot(file,limit) {
+    return JSON.parse(evidence(file,limit));
+  }
   const blockers = new Set();
   /** 任何讀取或解析錯誤都不能當作沒有參照。 */
   function requireCheck(kind,probe) {
     try { if (probe()) return; } catch { /* 不回顯路徑、命令或內容。 */ }
     blockers.add(kind);
   }
-  requireCheck('installation',()=>installed(v,target));
+  requireCheck('installation',()=>installed(v,target,snapshot));
   for (const [kind,version] of [['source',v.from],['target',v.to]]) {
     requireCheck(kind,()=>{
       const root = join(base,version);
       const manifest = snapshot(join(root,'.'+v.agent+'-plugin','plugin.json'));
-      if (kind==='source') checkTree(root);
+      if (kind==='source') checkTree(root,hash);
       return manifest.name===name && manifest.version===version;
     });
   }
@@ -93,6 +134,26 @@ function check(v) {
       start=end;
     }
   }
+  let markers;
+  requireCheck('usage-unknown',()=>{
+    markers=usage(source);
+    if (markers.active) blockers.add('in-use');
+    return true;
+  });
+  scan(fileURLToPath(import.meta.url),'in-use');
+  scan(process.cwd(),'in-use');
+  if (v.processes) requireCheck('processes-unknown',()=>{
+    const data=snapshot(v.processes,4*1024*1024);
+    const time=Date.parse(data.checkedAt);
+    const age=Date.now()-time;
+    if (data.complete!==true || !Array.isArray(data.commands) || !Number.isFinite(time) ||
+        new Date(time).toISOString()!==data.checkedAt || age<0 || age>=300000) return false;
+    for (const command of data.commands) {
+      if (typeof command!=='string' || !command.trim()) return false;
+      scan(command,'processes');
+    }
+    return true;
+  });
   requireCheck('tasks-unknown',()=>{
     if (!v.tasks) return false;
     const data = snapshot(v.tasks,4*1024*1024);
@@ -107,7 +168,7 @@ function check(v) {
   function inspect(file,kind,optional=true) {
     requireCheck(kind+'-unknown',()=>{
       if (optional && !lstatSync(local(file),{throwIfNoEntry:false})) return true;
-      const text = read(file,2*1024*1024).replace(/^\uFEFF/,'');
+      const text = evidence(file,2*1024*1024);
       if (file.endsWith('.json') && kind!=='extra') {
         const data = JSON.parse(text);
         if (!data || typeof data!=='object' || Array.isArray(data)) return false;
@@ -126,11 +187,37 @@ function check(v) {
   inspect(join(target,'hooks/hooks.json'),'hooks');
   inspect(join(target,'.'+v.agent+'-plugin','plugin.json'),'config');
   for (const path of v.extra ?? []) inspect(path,'extra',false);
-  return {ready:!blockers.size,blockers:[...blockers].sort()};
+  const digest=hash.digest('hex');
+  const destination=join(v.home,'.'+v.agent,'plugins','quarantine',digest);
+  if (v.processes) {
+    if (v.agent==='claude') requireCheck('orphan-unconfirmed',()=>
+      lstatSync(local(join(source,'.orphaned_at'))).isFile());
+    requireCheck('destination',()=>!lstatSync(local(destination),{throwIfNoEntry:false}));
+  }
+  if (v.expect && digest!==v.expect) blockers.add('changed');
+  const result={ready:!blockers.size,blockers:[...blockers].sort(),markers,
+    scope:v.processes?'processes':'static'};
+  if (result.ready && v.processes) result.digest=digest;
+  return {result,source,destination};
+}
+
+/** 移動前重查全部條件，同檔案系統搬移至快取外，不覆蓋或刪除舊資料。 */
+function execute(v) {
+  const first=check(v);
+  if (!v.quarantine || !first.result.ready) return first.result;
+  try {
+    mkdirSync(local(dirname(first.destination)),{recursive:true,mode:0o700});
+    const {result,source,destination}=check(v);
+    if (!result.ready) return result;
+    renameSync(source,destination);
+    return {...result,quarantined:true};
+  } catch {
+    return {ready:false,blockers:['quarantine-failed']};
+  }
 }
 
 try {
-  const result = check(options());
+  const result = execute(options());
   console.log(JSON.stringify(result));
   if (!result.ready) process.exitCode=1;
 } catch {
