@@ -203,3 +203,5 @@ claude plugin validate ./plugins/review-gate-hooks
 ## 插件升級後驗證
 
 兩端均可執行 [agent-roster](skills/agent-roster/SKILL.md) 的 `compare`，檢查共用規範漂移與同名插件差異。移除舊快取前，逐端依 [版本切換與舊快取檢查](skills/development-workflow/references/lifecycle.md) 核對排程、設定及 Hook。
+
+跨端審查能力與八項 Hook 的正反案例見 [agent-roster](skills/agent-roster/SKILL.md)。[清理操作](skills/development-workflow/references/lifecycle.md) 支援使用中標記、程序快照，以及依預覽摘要將舊版移出快取。

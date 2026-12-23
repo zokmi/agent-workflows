@@ -63,4 +63,18 @@ try {
 
 檢查標準家目錄與指定專案的 Claude 設定、Codex config.toml、hooks.json、指令文件，以及目標插件 manifest 和 hooks/hooks.json。其他工具、包裝腳本及額外設定逐檔加 `--extra <檔案>`，多專案逐一重跑。僅比對靜態 plugins/cache/市場/插件/版本 路徑，跨端相同後綴也會提示。另查動態拼接、別名、非標準快取及執行中程序。
 
-退出碼 2 表示參數錯誤，1 表示有參照或證據不足，依 blockers 逐一查明再重跑。工具已自動清除舊版時，source 缺失須另行確認。0 及 ready=true 僅代表指定範圍通過。工具不刪檔，實際清理仍須取得授權、核對備份及重新確認版本和路徑。
+退出碼 2 表示參數錯誤，1 表示有參照或證據不足，依 blockers 逐一查明再重跑。工具已自動清除舊版時，source 缺失須另行確認。0 及 ready=true 僅代表指定範圍通過。預設不移動檔案，實際清理仍須取得授權、核對備份及重新確認版本和路徑。
+
+### 使用中的舊版及可復原清理
+
+預設只檢查，scope=static 不能作為執行移動的授權。兩端均會檢查舊版 .in_use 目錄的 PID 檔，以訊號 0 查詢存活，不終止程序。markers 回報 active、stale 數量。存活、標記格式錯誤、查詢權限不足時先處理 in-use 或 usage-unknown。PID 重用可能保守阻擋。先正常關閉舊會話，不直接刪除標記。
+
+若要移出快取，在前述 try 內沿用 $common。另傳 --processes 指向本機 UTF-8 JSON，含 complete 布林、checkedAt（UTC ISO 含毫秒）、commands（逐條完整命令與工作目錄字串）。先核對所有相關程序與外部工具，無法確認完整性時將 complete 設為 false。不可將私人程序清單提交或外傳。可在 Windows 以 Get-CimInstance Win32_Process 盤點，其他平台以 ps 配合工作目錄資訊核對。五分鐘內重新擷取快照，關閉可能啟用舊版的工作。Claude 舊版還須有宿主留下的 .orphaned_at。無法讀取、參照舊路徑或未標記時一律停下。程序快照由操作者提供，不保證沒有新啟動的程序。
+
+```powershell
+# 在 development-workflow 技能目錄執行，$processFile 指向已核對的本機程序快照
+node bin/cleanup-check.mjs --agent claude @common --processes $processFile
+node bin/cleanup-check.mjs --agent codex @common --codex-plugins $plugins.FullName --processes $processFile
+```
+
+只有 ready=true 且 scope=processes 會提供 digest。備份、核對復原方案且取得該端該版明確授權後，以相同參數加上 --quarantine --expect <該端預覽摘要>。摘要綁定舊版檔案、實際讀取的證據路徑與內容。更換快照或設定後須重新預覽。工具重查安裝、路徑、參照與摘要，成功回傳 quarantined=true，將指定版本搬至家目錄下 .claude/plugins/quarantine/<摘要> 或 .codex/plugins/quarantine/<摘要>，不永久刪除。校驗期間若有並行寫入應暫停並重新預覽。復原時先停止相關會話，核對原始市場、插件及版本，確認原位置不存在，再將隔離目錄移回原位置。操作後移除私人快照。

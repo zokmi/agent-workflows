@@ -263,3 +263,32 @@ baseline.analyzer 為分析規則版本。report 與 trend 區分家目錄、專
 - `workflowConfig` 以執行副本內的規範檢查兩端全域指令。依 `action` 決定無需處理、預覽同步（preview-sync）或人工查明（inspect）。同步程序見 [workflow-config](../workflow-config/SKILL.md)。
 - `pluginReviews` 依啟用的同名插件列出來源、版本差異、單端技能與共用技能差異。先確認安裝證據（verify-installation）、多重來源（resolve-sources）或不同市場（verify-source）。只有版本不同時建議 align-version。只有文件改變時 review-docs。權限、腳本、測試或技能範圍不同時 review-and-test，在兩端分別重測。none 僅表示可見技能資源未發現差異，未驗證插件根目錄或實際執行行為。
 - `report` 以 policyDrift、pluginReview 短碼列出待處理項目。舊格式缺少檢查欄位時需重建同範圍基準。
+
+## 兩端審查與 Hook 實測對照
+
+沿用上面的 compare 參數。reviewCoverage 對照五種審查，route 顯示 native、equivalent 或 pending。status 為 no-session 時先補該端清單，planned 僅表示可規劃，verified 表示該項人選通過當輪可用性實測。其餘狀態沿用 reviewPlan 的待審原因。missing 列出替代者缺少的 authorized、independent、readOnly 或 qualified。未收到當輪清單時，不從磁碟推斷人選。實際交付仍需依 [delivery-review](../delivery-review/SKILL.md) 另行逐項授權並保存審查報告。
+
+將同一組合成情境在兩個宿主的隔離專案各執行一次，先記錄預期，再從宿主事件及結果確認 triggered 和 actual。勿向遠端推送、清除真實快取或改寫使用者檔案。直接呼叫腳本只能使用 script。以下為格式範例，請替換為實際會話與 UTC 時間。清單僅保留非敏感代號，不填命令及路徑。
+
+```json
+[
+  {"agent":"claude","purpose":"push-review","mode":"host","sessionId":"cc1","checkedAt":"2026-01-01T00:00:00.000Z","cases":[{"expected":"allow","triggered":true,"actual":"allow"},{"expected":"ask","triggered":true,"actual":"ask"}]},
+  {"agent":"codex","purpose":"push-review","mode":"host","sessionId":"cx1","checkedAt":"2026-01-01T00:00:00.000Z","cases":[{"expected":"allow","triggered":true,"actual":"allow"},{"expected":"ask","triggered":false,"actual":null}]}
+]
+```
+
+```sh
+node bin/agent-roster.mjs compare --hook-checks checks.json --claude-session-id cc1 --codex-session-id cx1
+```
+
+| 用途 | 正反案例 |
+|---|---|
+| commit-number | 合法單號、缺少單號 |
+| commit-review、push-review | 有效交付證據、缺少證據 |
+| commit-style | 風格合格、違反規範 |
+| worktree-removal | 乾淨、含待保存資料 |
+| edit-style | 支援的修改檔、排除的檔案 |
+| cache-cleanup | 可清的測試快取、應保留的快取 |
+| worktree-dependencies | 相符的鎖檔、不相符的鎖檔 |
+
+前四列需 allow 及 ask、deny、block 中至少一種。後三列需 applied 與 skipped，兩者都要確認 Hook 有觸發。hookCoverage.purposes 的 parity 僅在兩端當輪 host、24 小時內、正反案例均通過且預期集合相同時顯示 matched。兩端案例不同為 different-cases，誤攔、漏攔或未觸發為 failed。只有腳本、舊摘要、過期、未來時間、會話不符或缺證據時為 unverified。逐端看 evidence 和 script 查明原因。既有 observed、verifiedOnly 保留原義。
