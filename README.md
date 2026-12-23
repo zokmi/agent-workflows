@@ -166,7 +166,7 @@ node scripts/sync.mjs --branch main
 | 自動配對會話可用審查與已授權替代者 | [delivery-review](skills/delivery-review/SKILL.md) 的 --session、--allow-reviewer |
 | 核對工作樹起點與清理條件、檢查兩段 PR 及發布流程 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 worktree.mjs、release-check.mjs |
 | 比對發布、安裝、啟用與會話版本 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --versions |
-| 追蹤 macOS ARM64 排隊與容量取消 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 ci-watch.mjs，預設唯讀 |
+| 手動執行 macOS ARM64 驗證及追蹤容量取消 | [development-workflow](skills/development-workflow/references/lifecycle.md) 的 ci-watch.mjs，預設唯讀 |
 | 分開核對技能停用、會話列名、自動及手動呼叫結果 | [agent-roster](skills/agent-roster/SKILL.md) 的 compare --skill-checks |
 | 逐端逐項核對審查人選、授權、獨立性及唯讀條件 | [agent-roster](skills/agent-roster/SKILL.md) 和 [delivery-review](skills/delivery-review/SKILL.md) 的 --reviewers |
 | 預覽記憶增量、另存新版並追蹤改名後的同一筆記憶 | [custom-skills](skills/custom-skills/SKILL.md) 的 memory-update 和 [agent-roster](skills/agent-roster/SKILL.md) 的 compare --memory-index |
@@ -198,7 +198,7 @@ claude plugin validate ./plugins/worktree-env-hooks
 claude plugin validate ./plugins/review-gate-hooks
 ```
 
-[GitHub Actions](.github/workflows/release.yml) 在 Windows、macOS 和 Linux 跑安裝、同步及發布封裝測試。發布前同步更新插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。三平台測試通過後才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。
+[GitHub Actions](.github/workflows/release.yml) 在 Windows 和 Linux 自動執行安裝、同步及發布封裝測試。發布前同步更新插件 manifest 的版本，在已審查的 commit 建立同版本 `v*` tag 並推送。手動執行可加跑 macOS ARM64，不影響發布。推送版本標籤後，五項自動驗證通過才建立 GitHub Release，附 ZIP、tar.gz 及 SHA-256 清單。可在 [Actions](https://github.com/zokmi/agent-workflows/actions) 查看測試與發布紀錄。
 
 ## 插件升級後驗證
 

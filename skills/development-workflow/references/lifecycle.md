@@ -14,14 +14,16 @@
 
 | 階段 | 核對對象 | 通過後依授權執行 |
 | --- | --- | --- |
-| develop | 功能分支到 develop 的草稿 PR、同一 head 的七項驗證 | 轉正式，鎖定 head SHA 合併 |
-| main | develop 到 main 的 PR、相同已審樹與七項驗證 | 轉正式，鎖定 head SHA 合併 |
+| develop | 功能分支到 develop 的草稿 PR、同一 head 的五項驗證 | 轉正式，鎖定 head SHA 合併 |
+| main | develop 到 main 的 PR、相同已審樹與五項驗證 | 轉正式，鎖定 head SHA 合併 |
 | tag | main 合併提交的 push 驗證、本機無同名 tag | 再查遠端 tag 未存在，僅推對應提交的指定標籤 |
-| published | 標籤指向 main，七項驗證及 release 均成功 | 核對正式 Release、下載兩種封裝並比對 SHA256SUMS.txt，再更新插件及驗證會話 |
+| published | 標籤指向 main，五項驗證及 release 均成功 | 核對正式 Release、下載兩種封裝並比對 SHA256SUMS.txt，再更新插件及驗證會話 |
 
 每次合併後重新 fetch。僅前兩階段傳入 PR 編號。確認 run 確屬該 PR 和目前基準、分支保護與必要審查皆符合；來源或基準變動就重驗。工具核對指定 run，不彙整其他 workflow。失敗先看日誌，確認可重試才重跑，保留 runner 架構。省略編號時可從標準輸入提供可信任快照，欄位同 `gh run view --json workflowName,headSha,headBranch,status,conclusion,event,jobs`，PR 階段另在 pr 欄位附 `gh pr view --json number,baseRefName,baseRefOid,headRefName,headRefOid,isCrossRepository,state`，並在頂層附 Actions run API 的 `pull_requests` 原始關聯。編號、來源提交或當時的基準分支及 SHA 不符，或缺少關聯，均以 `run-pr` 阻擋。離線快照不能證明遠端目前狀態。
 
-### macOS ARM64 排隊與重試
+### macOS ARM64 手動驗證與重試
+
+PR、main 及版本標籤自動執行 Ubuntu 和 Windows 的 verify、verify-core 及 verify-claude。在 Actions 選 Verify and publish → Run workflow 可手動加入兩項 macOS ARM64 驗證。手動執行不發布，也不能取代 PR 或 push 驗證。舊版含 macOS 的執行紀錄仍核對完整七項。
 
 在 zokmi/agent-workflows 執行 `node bin/ci-watch.mjs <run編號> <該次完整head SHA>`。預設只查一次。加 `--wait` 每 30 秒查詢一次，最多約一小時。等待中不取消、不改 runner。經使用者授權重試才加 `--retry-capacity`。若僅 macos-latest 被取消、沒有取得 runner、沒有執行步驟、GitHub 同時註明未取得 hosted runner 和 ARM64 容量不足，且其他必要工作成功，才重跑失敗工作。最多到第 3 輪，含先前手動重跑。除 PR 與 main push 外，重跑可能連帶正式發布，須確認已有發布授權並另加 `--allow-release`，否則回傳 inspect。
 
