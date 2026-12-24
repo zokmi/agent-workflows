@@ -32,9 +32,21 @@ export function commitSubject(command) {
 
 /**
  * 解析單一 commit 的訊息首行。
- * @param {string} args commit 參數
+ * @param {string|{value:string,dynamic:boolean}[]} args Bash 原文或 PowerShell 參數
  */
 function subjectFromArgs(args) {
+  if (Array.isArray(args)) {
+    for (const [i,arg] of args.entries()) {
+      if (arg.value === '--') break;
+      const flag = /^(?:-[a-zA-Z]*?m(.*)|--message(?:=(.*))?)$/s.exec(arg.value);
+      if (!flag) continue;
+      const inline = flag[2] ?? (flag[1] || undefined);
+      const message = inline === undefined ? args[i+1] : arg;
+      if (!message || message.dynamic) return null;
+      return (inline ?? message.value).split(/\r?\n/)[0].trim() || null;
+    }
+    return null;
+  }
   const m = /(?:^|\s)(?:-[a-zA-Z]*m|--message(?:=|\s))\s*([\s\S]*)/.exec(args);
   if (!m) return null;
   let text = m[1];
@@ -85,7 +97,7 @@ function main() {
   if (!input) return;
   const command = (input.tool_input && input.tool_input.command) || '';
   let result = null;
-  for (const { args, dir } of gitCommands(command, 'commit')) {
+  for (const { args, dir } of gitCommands(command, 'commit',input.tool_name)) {
     const subject = subjectFromArgs(args);
     if (!subject) continue;
     const branch = currentBranch(resolveGitDir(dir, input.cwd || process.cwd()));

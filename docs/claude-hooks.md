@@ -10,7 +10,15 @@
 
 Commit gate 對子代理 commit、未辨識改檔、讀不到 transcript、明確略過前綴及錯誤有放行條件。略過限使用者明確授權。兩個審查 hook 辨識 Edit／Write／MultiEdit／NotebookEdit、可寫 Task／Agent 與 Workflow；審查期間的 Task／Agent 例外由 transcript 推斷。Shell 直接改檔可能漏掉。呼叫訊號涵蓋整個對話，未確認審查完成、候選版本或發現處置。命令解析可用字面 `-C`，不展開 shell 變數，也不模擬 `cd` 後 CWD。
 
-新增開發 hook 時加 matcher 或 `if`。插件版 worktree guard 在 Bash 上以 `if: Bash(*worktree*remove*)` 過濾。PowerShell 未加 `if`，仍會先啟動程序再判斷子命令。移植須核對事件、工具名、transcript、權限決策及路徑的差異。可先依候選版審查證據做人工閘門。審查把關 hooks 的測試在 `plugins/review-gate-hooks/test/`。
+## Bash 與 PowerShell 觸發條件
+
+四支提交及推送 hook 比照 worktree guard 分開登記 PreToolUse。Bash 保留原有的 `if`。PowerShell 每次都會啟動程序，依 `tool_name` 在程式內辨識命令，避免未經驗證的文字過濾漏掉完整路徑、呼叫運算子或續行。下表中的 Bash 條件只適用於 Bash。最上方的全域腳本表保留移植前的核對紀錄。
+
+PowerShell 可辨識 `git`、`git.exe`、`& git`、`& "C:\Program Files\Git\cmd\git.exe"`、`git --% commit`、字面 `-C` 目錄、分號、管線、雙與、雙或、換行、反引號續行及區塊內的指令。單雙引號、成對引號跳脫、反引號跳脫和多行 here-string 會保留參數邊界。單號檢查只取可確定的訊息首行，變數展開等不確定訊息不介入。字串範例、註解和 Write-Output 的一般參數不視為命令。
+
+兩端都不模擬前置 `cd` 或 `Set-Location`。請分開操作或明寫 `git -C`。風格檢查遇到先執行其他命令再提交時，沿用索引不確定的放行提示。靜態解析不判斷區塊是否執行，無法可靠涵蓋別名、動態組合、巢狀展開、Invoke-Expression、pwsh -Command、外部 .ps1 或停止解析標記後的完整原生參數語法。
+
+解析器正本為 `skills/coding-style/lib/powershell.mjs`。修改後執行 `node scripts/vendor-core.mjs`，另複製正本至 `plugins/review-gate-hooks/hooks/lib/powershell.mjs`，以 `node scripts/vendor-core.mjs --check` 和 `tests/delivery-review.test.mjs` 核對獨立封裝。
 
 
 ## coding-style-hooks 選裝行為
@@ -24,7 +32,7 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 | Hook | 觸發 | 範圍 |
 | --- | --- | --- |
 | `post-edit.mjs` | PostToolUse，`Edit\|Write\|MultiEdit` | 使用專案已安裝的 Prettier 排版，C# 用 `dotnet format whitespace`。只檢查 C# 新增或修改行的命名。專案模式對適用的 TypeScript／HTML 執行 ESLint，通用模式用輕量命名檢查。診斷回饋於工具結果。 |
-| `commit-gate.mjs` | PreToolUse，Bash，`if: Bash(*git*commit*)` | 專案模式由索引檢查版控規範、已暫存產物與程式碼。檢出確認的 error 或同步漂移時拒絕提交，warning 只回報。C# 提交檢查適用主對話；有 `agent_id` 的子代理與隊友略過 C# 檢查，仍檢查適用的 TypeScript、HTML 和同步。 |
+| `commit-gate.mjs` | PreToolUse，PowerShell 或 Bash（`if: Bash(*git*commit*)`） | 專案模式由索引檢查版控規範、已暫存產物與程式碼。檢出確認的 error 或同步漂移時拒絕提交，warning 只回報。C# 提交檢查適用主對話；有 `agent_id` 的子代理與隊友略過 C# 檢查，仍檢查適用的 TypeScript、HTML 和同步。 |
 
 索引缺少專案規範時以通用模式放行。專案模式即使沒有相關的已暫存程式碼，也會核對產物。工具缺少、逾時、設定或快照無法讀取時回報未完成的檢查。其餘檢查若已確認有 error 或同步漂移，仍會拒絕。`git commit -a`、指定路徑、互動式提交，或在同一指令先更新索引再提交等形式，當次放行並提示改成分開暫存及提交。先用 `git diff --cached` 核對候選，再用一般 `git commit` 讓索引檢查生效。
 
@@ -46,7 +54,7 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 
 優先規則適用於 [delivery-review](../skills/delivery-review/SKILL.md) 的 `--record` 紀錄。兩支審查 hook 在辨識到要檢查的命令時，從實際 worktree 私有 Git 目錄核對候選與每項報告雜湊格式。有效時採用跨會話紀錄，過期、損毀或缺項時 deny。提交後 HEAD 改變，推送前需重新確認並更新紀錄。紀錄由本機使用者提供，無法防止本機竄改。Hook 不讀報告原文，仍需由交付者核對報告及實際提交與推送範圍。下列對話判定只在無紀錄時使用。Codex 用相同 CLI 的 `--verify`。兩個插件各帶一份 evidence.mjs，修改後同步副本並執行 tests/delivery-review.test.mjs。
 
-插件以使用者範圍安裝，對所有專案生效：`claude plugin install review-gate-hooks@zokmi-workflows --scope user`。三支 hook 都掛在 PreToolUse 的 Bash 上，以 `if` 過濾 commit／push 指令；hook 本身出錯、輸入無法解析或讀不到 transcript 時一律放行。 [正式環境切換](migration.md#review-gate-hooks-正式環境切換)
+插件以使用者範圍安裝，對所有專案生效。安裝指令為 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`。三支 hook 都掛在 Bash 和 PowerShell 的 PreToolUse。hook 本身出錯或輸入無法解析時放行。讀不到 transcript 時略過對話檢查，仍核對既有交付紀錄及單號。 [正式環境切換](migration.md#review-gate-hooks-正式環境切換)
 
 | Hook | 觸發 | 範圍 |
 | --- | --- | --- |
@@ -56,7 +64,9 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 
 與原本 `~/.claude/hooks` 腳本的差異：commit／push 解析可略過 `-c`、`--no-pager` 等 git 全域選項，單號檢查也認得 `-am "…"` 這類合併短旗標；三支 hook 都改用 `git branch --show-current` 取分支，detached HEAD 時提示訊息顯示「(未知)」；`commit-review-gate` 的 deny 訊息把審查範圍寫成「相對整合分支 merge base」，不再寫死 develop。
 
-三支 hook 逐段檢查串接的 Git 指令，略過引號中的指令範例，未加引號的 `-C ~/repo` 會展開家目錄。`SKIP_REVIEW_GATE=1` 只適用於該段 commit。`readonly-auditor`、`sdd-reviewer`、`screenshot-verifier` 視為唯讀。對話中未辨識到改檔時，push 也會放行。解析器未涵蓋完整 Bash 語法，例如巢狀指令替換與任意 heredoc。
+三支 hook 逐段檢查串接的 Git 指令。Bash 未加引號的 `-C ~/repo` 會展開家目錄，未涵蓋巢狀指令替換與任意 heredoc。`readonly-auditor`、`sdd-reviewer`、`screenshot-verifier` 視為唯讀。
+
+只有使用者明確授權時才能略過提交審查。Bash 用 `SKIP_REVIEW_GATE=1 git commit`，PowerShell 用 `$env:SKIP_REVIEW_GATE='1'; git commit`。只辨識同一工具輸入內緊接提交前的獨立賦值，後面的提交仍逐段檢查。單號與風格不受此略過影響。
 
 改檔的辨識涵蓋 Edit／Write／MultiEdit／NotebookEdit、可寫的 Task／Agent 與 Workflow。審查技能呼叫到下一則真人訊息之間派出的子代理視為審查的一部分，不算改檔。Shell 直接改檔（sed、重新導向）看不到。審查訊號以整個對話計，不分 repo 或分支，也不確認審查結論與發現處置。
 

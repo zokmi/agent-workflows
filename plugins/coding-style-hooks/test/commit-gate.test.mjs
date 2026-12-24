@@ -20,7 +20,7 @@ function setup(t) {
     const p = spawnSync('git', args, {cwd:root, env, encoding:'utf8'});
     assert.equal(p.status,0,p.stderr);
   }
-  /** 送出一次 Bash 事件。 @param {string} command @param {object} [fields] */
+  /** 送出一次 Shell 事件。 @param {string} command @param {object} [fields] */
   function gate(command,fields={}) {
     const input=JSON.stringify({hook_event_name:'PreToolUse',tool_name:'Bash',cwd:root,tool_input:{command},...fields});
     const p=spawnSync(process.execPath,[entry,root],{cwd:root,env,input,encoding:'utf8'});
@@ -30,6 +30,27 @@ function setup(t) {
   git('init','-q');
   return {root,git,gate};
 }
+
+test('PowerShell 與 Bash 入口都阻擋漂移，忽略文字範例並提示複合提交',t=>{
+  const {root,git,gate}=setup(t);
+  /** 執行 PowerShell 事件。 */
+  const ps=command=>gate(command,{tool_name:'PowerShell'});
+  mkdirSync(join(root,'docs'));
+  writeFileSync(join(root,'docs/coding-style.md'),'---\nextends: false\n---\n');
+  assert.deepEqual(ps('git commit'),gate('git commit'));
+  git('add','docs/coding-style.md');
+  assert.equal(gate('git commit').permissionDecision,'deny');
+  for(const command of ['git commit','git.exe commit','& git commit','& "C:\\Program Files\\Git\\cmd\\git.exe" commit',
+    'git -C "'+root+'" commit','git --% commit -m "ok"','if ($ok) { git commit }','git `\ncommit',
+    'if($true){git commit}', '$null = & git.exe commit',
+    "git commit -m @'\n#123\n'@",'git commit -m @"\n#123\n"@',"git commit -m 'a''b'",'git commit -m "a""b`""']) {
+    assert.equal(ps(command).permissionDecision,'deny',command);
+  }
+  for(const sep of [';','&&','||','|','\n']) assert.match(ps('git add . '+sep+' git commit').additionalContext,/索引/);
+  for(const command of ['Write-Output git commit',"'git commit'",'# git commit','<# git commit #>',"Write-Output @'\ngit commit\n'@"]) {
+    assert.deepEqual(ps(command),{},command);
+  }
+});
 
 test('直接入口依索引判定產物漂移，工作檔中的規範不會啟用專案模式', async t=>{
   assert.ok(existsSync(entry),'應提供 commit-gate.mjs');

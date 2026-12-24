@@ -25,10 +25,11 @@ export function parsePush(command) {
 
 /**
  * 篩出每一段需要審查的推送。
- * @param {string} command Bash 指令
+ * @param {string} command 工具指令
+ * @param {string} [toolName] 來源工具
  */
-function pushesToCheck(command) {
-  return gitCommands(command, 'push')
+function pushesToCheck(command,toolName='Bash') {
+  return gitCommands(command, 'push',toolName)
     .filter(({ args }) => needsPushReview(args))
     .map(({ dir }) => ({ dir }));
 }
@@ -50,8 +51,10 @@ export function missingPushReviews(branch, reviews) {
  * 只接受明確推送已審 HEAD 的單一指令。複合命令、隱含 refspec 或額外選項須人工確認。
  * @param {string} command 原始推送指令
  * @param {{head: string, branch: string}} candidate 已通過指紋核對的候選
+ * @param {string} [toolName] PowerShell 僅正規化明確的 Git 呼叫前綴
  */
-function pushesReviewedHead(command, candidate) {
+function pushesReviewedHead(command, candidate, toolName='Bash') {
+  if (toolName === 'PowerShell') command = command.trim().replace(/^(?:&[ \t]*)?git(?:\.exe)?(?=[ \t])/i,'git');
   const match = /^git[ \t]+push[ \t]+(?:-u[ \t]+)?[\w.][\w.-]*[ \t]+([\w./-]+)(?::[\w./-]+)?$/.exec(command.trim());
   if (!match) return false;
   const source = match[1];
@@ -63,14 +66,14 @@ function main() {
   const input = readHookInput();
   if (!input) return;
   const command = (input.tool_input && input.tool_input.command) || '';
-  const pushes = pushesToCheck(command);
+  const pushes = pushesToCheck(command,input.tool_name);
   if (!pushes.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path);
   for (const push of pushes) {
     const cwd = resolveGitDir(push.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
     if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
-    if (evidence && !pushesReviewedHead(command, evidence)) {
+    if (evidence && !pushesReviewedHead(command, evidence,input.tool_name)) {
       return emitPreToolUse('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
     }
     if (evidence || !reviews) continue;
@@ -89,11 +92,15 @@ if (isEntryPoint(import.meta.url)) runSafely('push-review-guard', main);
 
 /**
  * 只排除試跑、純刪除與純標籤推送，混合 refspec 仍須審查。
- * @param {string} args push 參數
+ * @param {string|{value:string,dynamic:boolean}[]} args Bash 原文或 PowerShell 參數
  */
 function needsPushReview(args) {
   // 引號或跳脫字元內的空白屬於同一參數。
-  const words = args.match(/(?:[^\s"'\\]|\\.|"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*')+/g) ?? [];
+  if (Array.isArray(args) && args.some(w => w.dynamic || (w.value.startsWith('-') &&
+    !['--dry-run','-n','--delete','-d','--tags','-u','--set-upstream','--force','-f','--verbose','-v',
+      '--quiet','-q','--porcelain','--no-verify','--atomic','--progress'].includes(w.value)))) return true;
+  const words = Array.isArray(args) ? args.map(w => w.value) :
+    args.match(/(?:[^\s"'\\]|\\.|"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*')+/g) ?? [];
   if (words.some(word => ['--dry-run', '-n', '--delete', '-d'].includes(word))) return false;
   const positional = words.filter(word => !word.startsWith('-'));
   const refs = positional.slice(words.some(word => word.startsWith('--repo=')) ? 0 : 1);

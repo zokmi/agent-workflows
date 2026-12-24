@@ -31,6 +31,20 @@
             ]
           }
         ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "command": "node",
+            "type": "command",
+            "timeout": 180,
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/commit-gate.mjs",
+              "${CLAUDE_PROJECT_DIR}"
+            ]
+          }
+        ]
       }
     ]
   }

@@ -1,4 +1,5 @@
 // @ts-check
+import { powerShellGit } from './powershell.mjs';
 /** @typedef {{value:string,dynamic:boolean}} Word */
 /** 取出簡單命令及分隔符號，保留引號的字面值與展開狀態。 @param {string} command */
 function commands(command) {
@@ -82,8 +83,14 @@ function usesIndex(args) {
   return true;
 }
 
-/** 判斷可由目前索引驗證的 git commit，保存逐層 -C 及該命令的明確略過前綴。 @param {string} command */
-export function parseCommit(command) {
+/** 判斷可由目前索引驗證的提交，保留逐層目錄和 Bash 略過前綴。 @param {string} command @param {string} [toolName] */
+export function parseCommit(command,toolName='Bash') {
+  if (toolName === 'PowerShell') {
+    const commits = powerShellGit(command,'commit');
+    if (!commits.length) return null;
+    const {cwdParts,unsafe,words} = commits[0];
+    return {cwdParts,skip:false,kind:commits.length === 1 && !unsafe && usesIndex(words) ? 'staged' : 'unsupported'};
+  }
   const parts = commands(command);
   let previous = false;
   /** @type {{cwdParts:string[],skip:boolean,kind:'staged'|'unsupported'}|null} */

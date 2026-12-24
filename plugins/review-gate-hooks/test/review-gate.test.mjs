@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -16,6 +16,82 @@ import { resolveGitDir } from '../hooks/lib/common.mjs';
 import { reviewsAfterLastEdit } from '../hooks/lib/review-scan.mjs';
 
 const hooksDir = fileURLToPath(new URL('../hooks/', import.meta.url));
+
+test('PowerShell 與 Bash 都登記四支把關腳本，只有 Bash 使用 if', () => {
+  for (const name of ['commit-number-guard','commit-review-gate','push-review-guard','commit-gate']) {
+    const plugin = name === 'commit-gate' ? 'coding-style-hooks' : 'review-gate-hooks';
+    const groups = JSON.parse(readFileSync(join(hooksDir,'../..',plugin,'hooks/hooks.json'),'utf8')).hooks.PreToolUse;
+    for (const shell of ['Bash','PowerShell']) {
+      const hooks = groups.filter(g => g.matcher === shell).flatMap(g => g.hooks)
+        .filter(h => h.command === 'node' && h.args[0].endsWith('/'+name+'.mjs'));
+      assert.equal(hooks.length,1,shell+name);
+      assert.equal(hooks[0].if,shell === 'PowerShell' ? undefined : name.startsWith('push') ? 'Bash(*git*push*)' : 'Bash(*git*commit*)');
+    }
+  }
+});
+
+test('PowerShell 指派右側與停止解析標記的文字範例不能隱藏後續命令', () => {
+  const cwd = repoOn('ps ', 'feature/123'), transcript_path = transcript([edit()]);
+  /** 將指令當成資料送至指定入口。 */
+  const check = (name, command) => runHook(name+'.mjs',{cwd,transcript_path,tool_name:'PowerShell',tool_input:{command}});
+  for (const prefix of ["Write-Output '--%' ; ", 'Write-Output `--% ; ', '$null = ', '$result=']) {
+    assert.match(check('commit-review-gate',prefix+'& git.exe commit'),/deny/,prefix);
+    assert.match(check('push-review-guard',prefix+'git push origin other'),/ask/,prefix);
+  }
+  for (const command of ['git push --dry-run --force origin HEAD','git push --verbose --tags']) {
+    assert.equal(check('push-review-guard',command),'',command);
+  }
+});
+
+test('PowerShell 單號取自字面參數，保留路徑、跳脫及多行訊息', () => {
+  const cwd = repoOn('ps repo ', 'feature/123');
+  const other = repoOn('ps other ', 'feature/456');
+  /** 以真實入口核對單號。 */
+  const check = command => runHook('commit-number-guard.mjs',{cwd,tool_name:'PowerShell',tool_input:{command}});
+  for (const command of [
+    "git.exe commit -m @'\n#456 錯誤\n正文\n'@", 'git commit -m @"\r\n#456 錯誤\r\n"@',
+    '& "C:\\Program Files\\Git\\cmd\\git.exe" -C "'+other+'" commit -m "#123"',
+    'git --% commit -m "#456"', 'git `\r\n commit -am "#456"', 'if ($true) { & git commit --message="#456" }',
+    'git commit -m "a`"; git commit -m `"#123"', "git commit -m 'a''b'", 'git commit -m "a""b"',
+    'Set-Location "'+other+'"; git commit -m "#456"',
+  ]) assert.match(check(command),/ask/,command);
+  for (const command of [
+    "git commit -m @'\n#123 正確\ngit commit -m bad\n'@", 'git commit -m @"\n#123 正確\n"@',
+    'git commit -m "$msg"', 'git commit -m $msg', 'git commit -m @"\n$msg\n"@',
+    "git commit -m '#123 a''; git commit -m bad'", 'git commit -m "#123 a""; git commit -m bad"',
+    'git -C "'+other+'" commit -m "#456"', 'cd "'+other+'"; git commit -m "#123"',
+    'Write-Output git commit -m bad', '"git commit -m bad"', "<# git commit -m bad #>", '# git commit -m bad',
+    "Write-Output @'\ngit commit -m bad\n'@",
+  ]) assert.equal(check(command),'',command);
+});
+
+test('PowerShell 審查只允許明確前置略過，逐段辨識 Git', () => {
+  const cwd = repoOn('ps ', 'feature/123'), transcript_path = transcript([edit()]);
+  /** 送入同一份缺審查的對話。 */
+  const check = (command, name='commit-review-gate',tool_name='PowerShell') =>
+    runHook(name+'.mjs',{cwd,transcript_path,tool_name,tool_input:{command}});
+  const skip = "$env:SKIP_REVIEW_GATE='1'";
+  assert.equal(check(skip+'; & git.exe commit'),'');
+  for (const prefix of ['git status;', 'git status &&', 'git status ||', 'Write-Output x |', 'git status\n',
+    '# '+skip+'\n','<# '+skip+' #>', 'Write-Output "'+skip+'";',skip+"; $env:SKIP_REVIEW_GATE=0;",skip+'; git commit;']) {
+    assert.match(check(prefix+' & git.exe commit'),/deny/,prefix);
+  }
+  assert.match(check('git commit; '+skip),/\$env:SKIP_REVIEW_GATE/);
+  for (const command of ['Write-Output git commit', "'git commit'", '# git commit','<# ; git commit #>']) assert.equal(check(command),'');
+  for (const command of ['& git.exe push origin HEAD','if ($ok) { git push }','git --% push origin HEAD',
+    "git push --tags origin ('other')", 'git push origin :old ($ref)',
+    'git push --dry-run; & git push', 'git push origin $ref','git push -o "--dry-run" origin HEAD']) {
+    assert.match(check(command,'push-review-guard'),/ask/,command);
+  }
+  for (const command of ['git.exe push -n','& git push --tags','git push origin :old','Write-Output "git push"']) {
+    assert.equal(check(command,'push-review-guard'),'',command);
+  }
+  for (const [name,command,expected] of [['commit-number-guard','git commit -m bad','ask'],
+    ['commit-number-guard','git commit -m "#123"','allow'],['commit-review-gate','git commit','deny'],
+    ['push-review-guard','git push origin HEAD','ask'],['push-review-guard','git push --dry-run','allow']]) {
+    for (const shell of ['PowerShell','Bash']) assert.equal(JSON.parse(check(command,name,shell)||'{}').hookSpecificOutput?.permissionDecision??'allow',expected);
+  }
+});
 
 /** 測試建立的暫存目錄，全部測試結束後刪除 */
 const tempDirs = /** @type {string[]} */ ([]);
