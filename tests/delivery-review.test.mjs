@@ -22,9 +22,10 @@ function fixture(t) {
   write('file', 'start');
   git('add', '.');
   git('-c', 'user.name=test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgSign=false', 'commit', '-m', 'initial');
-  const hook = (name, command = 'git commit && git push') => execFileSync(process.execPath,
+  /** 送出指定工具的事件，不執行輸入的指令。 */
+  const hook = (name, command = 'git commit && git push', tool_name = 'Bash') => execFileSync(process.execPath,
     [fileURLToPath(new URL('../plugins/review-gate-hooks/hooks/' + name + '.mjs', import.meta.url))],
-    { cwd, env, encoding: 'utf8', input: JSON.stringify({ cwd, tool_input: { command } }) });
+    { cwd, env, encoding: 'utf8', input: JSON.stringify({ cwd, tool_name, tool_input: { command } }) });
   return { git, write, review, hook };
 }
 
@@ -53,6 +54,8 @@ test('審查替代須有明示授權與能力，缺項不能降低證據要求',
 });
 
 test('兩個獨立封裝的審查核心必須一致', () => {
+  assert.deepEqual(readFileSync(new URL('../skills/coding-style/lib/powershell.mjs', import.meta.url)),
+    readFileSync(new URL('../plugins/review-gate-hooks/hooks/lib/powershell.mjs', import.meta.url)));
   assert.deepEqual(readFileSync(new URL('../skills/delivery-review/bin/branch.mjs', import.meta.url)),
     readFileSync(new URL('../plugins/review-gate-hooks/hooks/lib/branch.mjs', import.meta.url)));
   assert.deepEqual(readFileSync(new URL('../skills/delivery-review/bin/evidence.mjs', import.meta.url)),
@@ -70,6 +73,11 @@ test('核對各審查紀錄，證據不足、過期或損毀時攔截提交與�
   assert.equal(review('--sql', '--verify').fingerprint, hash);
   assert.equal(hook('commit-review-gate'), '');
   assert.equal(hook('push-review-guard', 'git push origin HEAD:refs/heads/main'), '');
+  assert.equal(hook('push-review-guard', '& git.exe push origin HEAD:refs/heads/main','PowerShell'), '');
+  for (const command of ['& git push origin $ref','git.exe push origin HEAD other','git push origin HEAD; git status',
+    'if ($ok) { git push origin HEAD }','git --% push origin other','git push origin HEAD | Out-Null']) {
+    assert.match(hook('push-review-guard',command,'PowerShell'),/ask/,command);
+  }
   assert.equal(hook('push-review-guard', 'git push origin ' + git('rev-parse', 'HEAD').trim() + ':refs/heads/main'), '');
   for (const command of ['git push origin other', 'git push --all', 'git push origin main other', 'git push', 'git commit && git push origin HEAD']) {
     assert.match(hook('push-review-guard', command), /ask/, command);

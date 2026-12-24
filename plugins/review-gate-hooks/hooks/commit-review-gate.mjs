@@ -54,10 +54,12 @@ function main() {
   const input = readHookInput();
   if (!input) return;
   const command = (input.tool_input && input.tool_input.command) || '';
-  const commits = gitCommands(command, 'commit').filter(commit => !commit.skip);
+  const commits = gitCommands(command, 'commit',input.tool_name).filter(commit => !commit.skip);
+  const prefix = input.tool_name === 'PowerShell' ? "$env:SKIP_REVIEW_GATE='1';" : 'SKIP_REVIEW_GATE=1';
   if (!commits.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path, { since: 'first' });
   for (const commit of commits) {
+    if (commit.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的提交審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(commit.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
     if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
@@ -69,7 +71,7 @@ function main() {
       'deny',
       `新功能分支 ${branch} commit 前必須先完成審查（本對話第一次改檔後跑過一次即可），目前缺少：${missing.join('、')}。` +
         `請在同一則回覆用 Skill 工具平行啟動上述審查（範圍：本分支相對整合分支 merge base 的 diff 加上未 commit 的變更），` +
-        `處理或說明每一項發現後再重新 commit。若使用者明確要求略過，可在指令前加 SKIP_REVIEW_GATE=1。`
+        `處理或說明每一項發現後再重新 commit。若使用者明確要求略過，可在指令前加 ${prefix}。`
     );
   }
 }
