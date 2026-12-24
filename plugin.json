@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-workflows",
-  "version": "0.2.33",
+  "version": "0.2.34",
   "description": "Shared development, review, and verification workflow."
 }
