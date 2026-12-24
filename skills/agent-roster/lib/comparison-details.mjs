@@ -1,3 +1,4 @@
+import { validName } from './review-routes.mjs';
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,9 +33,16 @@ export function marketplaceGroups(plugins) {
   return result;
 }
 
+const behaviorPatterns = [
+  ['branch',/\b(?:worktrees?|branches|branch|checkout|cherry-pick|merge-base|git\s+(?:switch|merge|rebase))\b|分支|工作樹/i],
+  ['command',/\b(?:git|node|bash|python3?|pwsh|npm|npx)\s+\S|執行指令|命令列/i],
+  ['delegation',/\b(?:sub-?agents?|spawn_agent|dispatch|delegate)\b|子代理|派工|委派/i],
+  ['permissions',/allowed-tools|permissions?|授權|權限|允許|禁止/i],
+];
+
 /** 以相對路徑及原始位元組比對技能資源，不執行腳本或追隨連結。 */
 function resources(directory) {
-  const parts = new Map(), signals = new Map();
+  const parts = new Map(), signals = new Map(), behavior = new Map();
   /** 只保留行為相關片段的摘要，不輸出命令或文件正文。 */
   function signal(kind,key,value) {
     if (!signals.has(kind)) signals.set(kind,createHash('sha256'));
@@ -72,6 +80,11 @@ function resources(directory) {
           // 逐行走訪，避免大量短行放大記憶體用量。
           for (const [line] of data.toString('utf8').matchAll(/[^\r\n]+/g)) {
             if (++markdownLines > 100000) throw new Error();
+            for (const [category,pattern] of behaviorPatterns) {
+              if (!pattern.test(line)) continue;
+              if (!behavior.has(category)) behavior.set(category,createHash('sha256'));
+              behavior.get(category).update(JSON.stringify([key,line]));
+            }
             if (/allowed-tools|permissions?|授權|權限|允許|禁止/i.test(line)) signal('permissions',key,line);
             if (/^\s*(?:\d+[.)]|#{1,6}\s)|\b(?:must|require[ds]?|fail|pass|blocked)\b|必須|應先|不得|審查|驗收/i.test(line)) signal('workflow',key,line);
           }
@@ -84,6 +97,7 @@ function resources(directory) {
     walk(directory,'',0);
     if (!parts.has('SKILL.md')) return null;
     return {parts:new Map([...parts].map(([k,h])=>[k,h.digest('hex')])),
+      behavior:new Map([...behavior].map(([k,h])=>[k,h.digest('hex')])),
       signals:new Map([...signals].map(([k,h])=>[k,h.digest('hex')]))};
   } catch { return null; }
 }
@@ -126,7 +140,7 @@ export function resourceGroups(claude,codex,cache = new Map()) {
       return [...keys].filter(key=>new Set(snapshots.map(s=>s[field].get(key))).size>1).sort();
     }
     const differences = changed('parts');
-    result.push({sources,state:differences.length?'different':'identical',differences,impact:changed('signals')});
+    result.push({sources,state:differences.length?'different':'identical',differences,impact:changed('signals'),behavior:changed('behavior')});
   }
   return result;
 }
@@ -179,14 +193,53 @@ export function pluginReviews(plugins, claude, codex, cache) {
       if (!l || !r) { (l ? row.claudeOnly : row.codexOnly).push(skill); continue; }
       const [pair] = resourceGroups(l,r,cache);
       if (!pair || pair.state === 'unknown') unknown = true;
-      if (pair?.state !== 'identical') row.skills.push({name:skill,impact:pair?.impact ?? [],state:pair?.state ?? 'unknown'});
+      if (pair?.state !== 'identical') row.skills.push({name:skill,impact:pair?.impact ?? [],behavior:pair?.behavior ?? [],state:pair?.state ?? 'unknown'});
     }
     row.impact = [...new Set(row.skills.flatMap(s=>s.impact))].sort();
     if (unknown) continue;
     if (a !== b) row.action = 'verify-source';
-    else if (row.claudeOnly.length || row.codexOnly.length || row.impact.some(i=>i!=='documentation')) row.action = 'review-and-test';
+    else if (row.skills.some(item=>item.behavior.length) || row.claudeOnly.length || row.codexOnly.length || row.impact.some(i=>i!=='documentation')) row.action = 'review-and-test';
     else if (row.skills.length) row.action = row.impact.length ? 'review-docs' : 'review-and-test';
     else row.action = row.versionMismatch ? 'align-version' : 'none';
+  }
+  return result;
+}
+
+/** 分開呈現政策、實測限制及安裝差異。單端未列出不代表可以自動啟用。 */
+export function skillDifferences(reviews,claude,codex,inventory,copies) {
+  const result = [];
+  for (const [agent,health,items] of [['claude',claude,inventory],['codex',codex,copies]]) {
+    const states = new Map(health.map(row=>[row.name,row]));
+    const seen = new Set(), multiple = new Set();
+    for (const item of items) {
+      if (item.type!=='skill' || !item.enabled || !validName(item.name)) continue;
+      if (seen.has(item.name)) multiple.add(item.name);
+      seen.add(item.name);
+    }
+    const absent = new Map();
+    for (const row of reviews) {
+      for (const name of agent==='claude' ? row.codexOnly : row.claudeOnly) {
+        absent.set(name,row.sources.claude[0]!==row.sources.codex[0] ? 'different-source' :
+          row.versionMismatch ? 'different-version' : 'not-found');
+      }
+    }
+    for (const name of [...new Set([...states.keys(),...absent.keys(),...multiple])].sort()) {
+      const item = states.get(name);
+      const reasons = [];
+      if (item?.disabled) reasons.push('disabled');
+      if (item?.denied) reasons.push('denied');
+      const restricted = reasons.length>0;
+      if (item?.automatic==='blocked') reasons.push('automatic-blocked');
+      if (item?.manual==='blocked') reasons.push('manual-blocked');
+      if (multiple.has(name) || item?.issues.includes('multiple-sources')) reasons.push('multiple-sources');
+      if (!restricted && absent.has(name)) reasons.push(absent.get(name));
+      if (!reasons.length) continue;
+      const conflict = restricted && (item.automatic==='allowed' || item.manual==='allowed');
+      const action = conflict ? 'verify-enforcement' : restricted ? 'respect-policy' :
+        reasons.includes('multiple-sources') || reasons.includes('different-source') ? 'verify-source' :
+        reasons.some(r=>r.endsWith('-blocked')) ? 'verify-access' : 'verify-installation';
+      result.push({agent,name,reasons,action});
+    }
   }
   return result;
 }

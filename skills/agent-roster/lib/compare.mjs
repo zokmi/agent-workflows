@@ -1,13 +1,13 @@
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { marketplaceGroups, pluginReviews, resourceGroups } from './comparison-details.mjs';
+import { marketplaceGroups, pluginReviews, resourceGroups, skillDifferences } from './comparison-details.mjs';
 import { hookCoverage } from './hook-coverage.mjs';
 import { executionHealth, skillHealth } from './capabilities.mjs';
 import { join } from 'node:path';
 import { createReader } from './fs-guard.mjs';
 import { cacheEntries, codexCopies, hookGroups, duplicates, ruleOverlap, runtimePlugins } from './overlap.mjs';
 import { indexedMemories, verifiedText } from './memory-index.mjs';
-import { memoryScanner } from './memory.mjs';
+import { memoryReview, memoryScanner, paragraphIndex } from './memory.mjs';
 import { pathKey, realRoot } from './paths.mjs';
 import { detect } from './inventory.mjs';
 import { auditorReviews, checkedRoutes, reviewCoverage } from './review-routes.mjs';
@@ -132,24 +132,30 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
   Object.assign(b, duplicates(enabled, copies));
   b.pluginSource = runtime ? 'installed' : 'config';
   const scan = memoryScanner(inventory, codexInventory, available, a.disabledSkills, plugins, runtime, claudeAvailable);
-  const memoryFindings = [];
+  const paragraphs = paragraphIndex();
+  const memoryFindings = [], memoryReviews = [];
   const index = memoryIndex ? indexedMemories(memoryIndex,memoryRoot,home,project) : null;
   const pluginDocs = [...inventory.items,...copies].filter(item=>item.enabled && item.type==='skill' &&
     item.source.startsWith('plugin:')).map(item=>item.path);
   const overlap = ruleOverlap(home, project, index?.paths ?? memory, [...docs, ...policies, ...pluginDocs], (text, n) => {
-    for (const finding of scan(text, n)) {
-      if (index) finding.memoryId = index.selected[n-1].identity;
-      memoryFindings.push(finding);
-    }
+    const row = index?.selected[n-1];
+    paragraphs.collect(text,n,row);
+    const findings = scan(text,n,(finding,historical)=>{
+      if (row) finding.memoryId = row.identity;
+      memoryReviews.push(memoryReview(finding,row?.status,historical));
+    });
+    for (const finding of findings) memoryFindings.push(finding);
   },index && ((file,i)=>verifiedText(file,index.selected[i])),new Set(pluginDocs.map(pathKey)));
   if (index) overlap.memoryScope = index.scope;
   const coverage = hookCoverage(claudeHooks,codexHooks,hookChecks,{plugins,installed,cache},sessionIds,now);
   const execution = executionHealth(executionChecks,{claude:a,codex:b},coverage,{claude:claudeAvailable,codex:available});
   const resources = new Map();
+  const reviews = pluginReviews(plugins,inventory.items,copies,resources);
   return {
     reviewCoverage: reviewCoverage(claudeAvailable && a,available && b,reviewers),
     workflowConfig: workflowStatus(home),
-    plugins, claude: a, codex: b, overlap, memoryFindings,
+    plugins, claude: a, codex: b, overlap, memoryFindings, memoryReviews,
+    memoryMerges: paragraphs.preview(),
     baseline: {
       analyzer: 2,
       scope: createHash('sha256').update(JSON.stringify([
@@ -164,7 +170,8 @@ export function compare({ home, project, available, claudeAvailable, runtime, ve
     },
     marketplaceGroups: marketplaceGroups(plugins),
     resourceGroups: resourceGroups(inventory.items,copies,resources),
-    pluginReviews: pluginReviews(plugins,inventory.items,copies,resources),
+    pluginReviews: reviews,
+    skillDifferences: skillDifferences(reviews,a.skillHealth,b.skillHealth,inventory.items,copies),
     ...(versions !== undefined ? { health: health(plugins, versions, runtime, installed) } : {}),
     hookCoverage: coverage, execution,
     hookDifferences: {

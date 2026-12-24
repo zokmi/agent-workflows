@@ -17,6 +17,7 @@ Claude Code 使用 `/agent-workflows:custom-skills`，Codex 使用 `$custom-skil
 ### 雙端審查與排程核對
 
 - [agent-roster compare](skills/agent-roster/SKILL.md) 與 [delivery-review](skills/delivery-review/SKILL.md) 支援 `--review-checks`。以當輪會話代號及實測時間辨識過期、停用與未核實的審查能力。等效人選仍須逐項授權。
+- 兩端的 [agent-roster compare](skills/agent-roster/SKILL.md) 可區分技能停用、權限限制與來源差異，標示第三方技能行為線索，分類記憶引用與 Hook 入口，並唯讀預覽重複段落。
 - `agent-roster compare --hook-checks` 可匯入放行、詢問、拒絕和阻擋案例，並列安裝、登記與實際觸發結果。
 - [custom-skills memory-baseline](skills/custom-skills/SKILL.md#核准排程改用新版清單) 可在預覽和核准後讓原排程採用新版記憶清單，保留舊清單與舊報告。
 

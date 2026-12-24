@@ -126,7 +126,7 @@ export function hookGroups(configs, plugins = [], purposes = []) {
           const tools = /^\w+(?:\|\w+)+$/.test(matcher) ? matcher.split('|').sort().join('|') : matcher;
           const words = type === 'command' && invocation(command, args, root);
           const normalized = words ? JSON.stringify([scope, tools, words]) : exact;
-          purposes.push(hookPurpose(event,words));
+          purposes.push(type==='command' ? hookPurpose(event,words,command,args) : null);
           handlers.push({ event, exact, normalized });
         }
       }
