@@ -7,6 +7,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { powerShellGit } from './powershell.mjs';
 
 /**
  * git 與子命令之間可出現的全域選項（-C 目錄、-c 設定、--no-pager、--git-dir=… 等）的正規式片段。
@@ -64,11 +65,12 @@ export function currentBranch(cwd) {
 
 /**
  * 把 git -C 的參數（可能含引號、相對路徑）解析成絕對目錄；沒有 -C 時回傳 cwd。
- * @param {string|undefined|null} raw 指令中 -C 後面的原始字串
+ * @param {string|string[]|undefined|null} raw Bash 原始目錄或 PowerShell 已解碼的逐層目錄
  * @param {string} cwd hook 輸入的工作目錄
  * @returns {string} 用來查分支的目錄
  */
 export function resolveGitDir(raw, cwd) {
+  if (Array.isArray(raw)) return resolve(cwd,...raw);
   if (!raw) return cwd;
   if (/^~(?:\/|$)/.test(raw)) return resolve(homedir(), '.' + raw.slice(1));
   return resolve(cwd, raw.replace(/^["']|["']$/g, ''));
@@ -122,11 +124,16 @@ export function runSafely(name, main) {
 }
 
 /**
- * 逐段取出 Bash 指令位置的 git 子命令，保留引號與跳脫字元內的分隔符。
- * @param {string} command Bash 指令
+ * 依工具逐段取出 Git 子命令，PowerShell 保留已解碼的參數邊界。
+ * @param {string} command 工具指令
  * @param {'commit'|'push'} action 要尋找的子命令
+ * @param {string} [toolName] 缺省時相容既有 Bash 事件
  */
-export function gitCommands(command, action) {
+export function gitCommands(command, action, toolName='Bash') {
+  if (toolName === 'PowerShell') {
+    return powerShellGit(command,action).map(({cwdParts,unknownRepo,skip,words}) =>
+      ({dir:unknownRepo ? undefined : cwdParts,skip,args:words}));
+  }
   const pattern = new RegExp('^\\s*((?:\\w+=\\S*\\s+)*)git\\s+(' + GIT_GLOBAL_OPTIONS + ')' + action + '(?=\\s|$)');
   const commands = [];
   let start = 0;

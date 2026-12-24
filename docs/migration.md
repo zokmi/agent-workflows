@@ -45,5 +45,5 @@
 
 1. 核對 `~/.claude/settings.json` 中 PreToolUse `Bash` 的舊設定，交使用者確認：`commit-number-guard.js`、`commit-review-gate.js`（`if: Bash(*git*commit*)`）與 `push-review-guard.js`（`if: Bash(*git*push*)`）。
 2. 取得同意後，先將 `~/.claude/settings.json` 備份為 `~/.claude/settings.json.bak-review-gate`，再執行 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`，然後移除上述三項舊設定，保留腳本以便回復。插件 hook 與舊設定不可同時啟用，否則同一次 commit／push 會被問兩次。
-3. 開新會話確認 `/hooks` 列出插件的三項 PreToolUse。在新功能分支改檔後不審查直接 commit，確認被擋下並列出缺少的審查。
+3. 開新會話確認 `/hooks` 在 Bash 和 PowerShell 下都列出插件的三支 PreToolUse。於暫存倉庫的新功能分支改檔後，分別用兩種工具執行 `git commit --dry-run -m "#123 測試"`，確認缺審查時被擋下並列出缺項。
 4. 全域指令（例如 `~/.claude/CLAUDE.md`）提到舊腳本路徑時，改指向插件。回復時解除安裝插件，從備份還原 `settings.json`。

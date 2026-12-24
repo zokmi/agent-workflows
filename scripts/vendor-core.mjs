@@ -59,20 +59,34 @@ function main(args) {
     expected.set(name.replace(/^lib(?=\/|$)/, 'core'), hash);
   }
 
-  for (const path of [join(root, 'plugins'), dirname(target), target]) {
+  const review = join(root,'plugins','review-gate-hooks','hooks','lib');
+  for (const path of [join(root, 'plugins'), dirname(target), target, dirname(dirname(review)), dirname(review), review]) {
     const info = lstatSync(path, { throwIfNoEntry: false });
     if (info && !info.isDirectory()) throw new Error('插件目錄必須為一般目錄：' + path);
   }
   /** @type {Map<string, string>} */
   const actual = new Map();
   inventory(target, '', actual);
+  // 審查插件只同步單一檔案，不能把其餘手寫模組當作多餘檔案移除。
+  const parser = 'powershell.mjs';
+  const parserHash = sources.get('lib/'+parser);
+  if (!parserHash) throw new Error('缺少 PowerShell 解析器正本。');
+  const copy = join(review,parser);
+  const info = lstatSync(copy,{throwIfNoEntry:false});
+  if (info && !info.isFile()) throw new Error('審查插件解析器必須為一般檔案。');
+  const drift = !info || createHash('sha256').update(readFileSync(copy)).digest('hex') !== parserHash;
   const extra = [...actual.keys()].filter(name => !expected.has(name)).reverse();
   const changes = [...expected].filter(([name, hash]) => actual.get(name) !== hash);
   if (checked) {
     for (const name of extra) console.error('插件有多餘的項目：' + name);
     for (const [name] of changes) console.error('插件項目缺少或內容不一致：' + name);
-    if (extra.length || changes.length) process.exitCode = 1;
+    if (drift) console.error('審查插件缺少或內容不一致：hooks/lib/powershell.mjs');
+    if (extra.length || changes.length || drift) process.exitCode = 1;
     return;
+  }
+  if (drift) {
+    mkdirSync(review,{recursive:true});
+    replaceFile(join(source,'lib',parser),copy);
   }
 
   // 清單由受控 vendor 目錄遞迴取得，倒序會先移除目錄內項目。

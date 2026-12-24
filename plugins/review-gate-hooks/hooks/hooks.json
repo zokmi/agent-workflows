@@ -29,6 +29,32 @@
             "statusMessage": "確認推送前已審查…"
           }
         ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/commit-number-guard.mjs"],
+            "timeout": 10,
+            "statusMessage": "檢查 commit 單號…"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/commit-review-gate.mjs"],
+            "timeout": 15,
+            "statusMessage": "確認功能分支 commit 前已審查…"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/push-review-guard.mjs"],
+            "timeout": 15,
+            "statusMessage": "確認推送前已審查…"
+          }
+        ]
       }
     ]
   }
