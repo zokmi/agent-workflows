@@ -1,6 +1,6 @@
 # Agent Workflows
 
-[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用十一個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
+[AGENTS.md](AGENTS.md) 是跨專案規範來源。Codex 和 Claude Code 共用十二個技能。[development-workflow](skills/development-workflow/SKILL.md) 引導開發、審查與驗收。[propose-workflow-rule](skills/propose-workflow-rule/SKILL.md) 在開發中辨識可重用的做法，經你確認後向共用 repo 發送 PR。[coding-style](skills/coding-style/SKILL.md) 載入命名規範、檢查變更及管理專案產物。[agent-roster](skills/agent-roster/SKILL.md) 自動偵測已安裝的插件、技能與子代理，健檢並修正工作流，再依專案結構產生 Claude Code 子代理。[iso27001-secure-code-review](skills/iso27001-secure-code-review/SKILL.md) 依 ISO/IEC 27001:2022 與 OWASP Top 10（2025）審查程式碼並產出合規檢核報告，是新功能分支首次提交前的必做審查。[generating-third-party-package-report](skills/generating-third-party-package-report/SKILL.md) 盤點 .NET API 與 Angular 的第三方套件及授權，產出 Markdown 清單並交獨立唯讀子代理檢核。原始指南的去向與本機差異見 [遷移對照](docs/migration.md) 和 [Claude hooks](docs/claude-hooks.md)。
 
 ## 自訂專案經驗
 
@@ -40,6 +40,7 @@ node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
 | 技能 | Codex | Claude Code 插件 |
 | --- | --- | --- |
 | [交付審查](skills/delivery-review/SKILL.md) | `$delivery-review` | `/agent-workflows:delivery-review` |
+| [Issue 工單與驗收回覆草稿](skills/issue-writing/SKILL.md) | `$issue-writing` | `/agent-workflows:issue-writing` |
 | [SQL 升級審查](skills/sql-migration-review/SKILL.md) | `$sql-migration-review` | `/agent-workflows:sql-migration-review` |
 | [跨會話交接](skills/session-handoff/SKILL.md) | `$session-handoff` | `/agent-workflows:session-handoff` |
 
@@ -48,6 +49,10 @@ node skills/workflow-config/bin/workflow-config.mjs sync --dry-run
 開發流程包含 [分支來源與 hotfix 回併檢查](skills/development-workflow/references/git-integration.md)、[推送帳號與目的地檢查](skills/development-workflow/references/git-push.md) 及 [服務、資料庫與機密檢查](skills/development-workflow/references/environment-preflight.md)。這些步驟由 agent 依任務執行。
 
 審查通過後可依 [交付審查](skills/delivery-review/SKILL.md) 用 `--record` 記下各報告雜湊，兩端以 `--verify` 重查。Claude Code 的選裝 [review-gate-hooks](docs/claude-hooks.md) 會核對現有紀錄。Codex 使用同一套 CLI。紀錄和交接皆在工作樹的 Git 私有目錄，不會隨 push 傳送。
+
+可要求「整理臭蟲回報，保留原始錯誤訊息」、「根據已查證的根因整理診斷」、「整理功能調整前後差異」或「依本批實測紀錄整理驗收回覆，保留未驗項目」。調整影響評估與新需求資料評估各有獨立範本。
+
+`issue-writing` 支援 [GitHub Issues](skills/issue-writing/references/platforms/github.md)、[GitLab Issues](skills/issue-writing/references/platforms/gitlab.md)、[Jira](skills/issue-writing/references/platforms/jira.md) 和 Redmine。可要求「為 GitLab 的 group/project#42 擬一則調整評估內部備註」或「把驗收回覆整理為 Jira Cloud v3 留言草稿」。技能只整理草稿及欄位，未連線也能使用。發布交由已授權的平台工具，保留 BDD 送出前與刊登後獨立審核。
 
 Claude Code 直接安裝時用 `/delivery-review` 或 `/sql-migration-review`。更新插件或安裝技能後開新會話。交付審查需要 Git 和 Node.js 20 以上，請提供合併目標與驗收範圍。可先要求「以 origin/develop 為目標審查目前變更，列出候選指紋和待審項目，不提交」。SQL 審查可單獨要求「唯讀審查來源和交付 SQL，列出缺少的升級測試證據」。隔離實測須有相應授權。
 

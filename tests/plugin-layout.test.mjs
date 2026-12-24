@@ -6,7 +6,7 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 
 test('兩端共用的審查技能入口與相對文件可從插件內解析', async () => {
-  for (const name of ['custom-skills', 'workflow-config', 'delivery-review', 'sql-migration-review', 'session-handoff', 'development-workflow']) {
+  for (const name of ['custom-skills', 'workflow-config', 'delivery-review', 'sql-migration-review', 'session-handoff', 'issue-writing', 'development-workflow']) {
     const entry = new URL(`skills/${name}/SKILL.md`, root);
     const text = (await readFile(entry, 'utf8')).replaceAll('\r\n', '\n');
     assert.ok(text.startsWith(`---\nname: ${name}\ndescription: `));
@@ -120,4 +120,57 @@ test('資安指南明定匿名端點必須按 IP 限流並連結逐端點檢查'
   const guide = await readFile(new URL('skills/development-workflow/references/security.md', root), 'utf8');
   assert.match(guide, /匿名端點必須依 IP 分區限流/);
   assert.match(guide, /\]\(access-control\.md\)/);
+});
+
+test('共用工單技能按單別與階段載入獨立範本，平台欄位留在平台插件', async () => {
+  const base = new URL('skills/issue-writing/', root);
+  const entry = await readFile(new URL('SKILL.md', base), 'utf8');
+  for (const [kind, file, sections] of [
+    ['bug+report', 'bug_report/report', ['問題描述', '重現步驟', '驗收標準']],
+    ['bug+diagnose', 'bug_report/diagnose', ['問題摘要', '問題 1', '建議修正']],
+    ['change', 'change_request/change', ['現況與問題', '調整內容', '驗收標準']],
+    ['change+assess', 'change_request/assess', ['影響範圍']],
+    ['feature', 'feature_request/feature', ['背景與目的', '需求內容', '驗收標準']],
+    ['feature+assess', 'feature_request/assess', ['涉及的資料表', '資料表關聯', '結構異動']],
+  ]) {
+    const row = entry.split('\n').find(line => line.startsWith('| `' + kind + '`'));
+    const relative = 'references/' + file + '.md';
+    assert.ok(row?.includes('](' + relative + ')'), kind);
+    const text = await readFile(new URL(relative, base), 'utf8');
+    const headings = [...text.matchAll(/^## (.+)$/gm)].map(match => match[1].split('：')[0]);
+    assert.deepEqual(headings.filter(title => sections.includes(title)), sections);
+    assert.doesNotMatch(text, /Redmine|due_date|parent_issue_id|review_key|create_issue|priority_id/);
+  }
+});
+
+test('跨平台工單指引可獨立載入，更新與回覆的範例只包含對應欄位', async () => {
+  const base = new URL('skills/issue-writing/', root);
+  const entry = await readFile(new URL('SKILL.md', base), 'utf8');
+  for (const [platform, target, description, comment] of [
+    ['github', 'issue_number', 'body', 'body'],
+    ['gitlab', 'issue_iid', 'description', 'body'],
+    ['jira', 'issueIdOrKey', 'fields', 'body'],
+  ]) {
+    const path = 'references/platforms/' + platform + '.md';
+    assert.ok(entry.includes('](' + path + ')'), path);
+    const guide = await readFile(new URL(path, base), 'utf8');
+    assert.ok(guide.includes(target));
+    const examples = [...guide.matchAll(/^`{3}json\r?\n([\s\S]*?)^`{3}/gm)].map(match => JSON.parse(match[1]));
+    assert.equal(examples.length, 2);
+    const [edit, reply] = examples;
+    assert.deepEqual(Object.keys(edit), [description]);
+    assert.deepEqual(Object.keys(reply), [comment]);
+    if (platform === 'jira') {
+      assert.deepEqual(Object.keys(edit.fields), ['description']);
+      for (const doc of [edit.fields.description, reply.body]) {
+        assert.equal(doc.type, 'doc');
+        assert.equal(doc.version, 1);
+        assert.ok(doc.content.some(block => block.type === 'paragraph' && block.content[0].text));
+      }
+    } else {
+      assert.equal(typeof edit[description], 'string');
+      assert.equal(typeof reply.body, 'string');
+      assert.doesNotMatch(reply.body, /^\s*\//m);
+    }
+  }
 });

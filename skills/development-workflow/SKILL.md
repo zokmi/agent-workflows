@@ -17,6 +17,8 @@ description: 開發新需求、修正臭蟲、資安問題或管理工作樹、�
 6. **驗收**。依 `bdd-skills:bdd-local-test` 固定候選、環境及本輪範圍。臭蟲／資安修正驗受影響情境，依風險擴大。瀏覽器先讀 [bdd-browser-testing.md](references/bdd-browser-testing.md)。資安修正執行適用的套件與機密掃描。缺整合時可用專案既有 Playwright CLI、授權的 API／測試 DB 或人工核對，按情境記錄預期、實際、候選與證據。列出未驗項，依 BDD 技能的閘門處理阻塞。
 7. **收尾**。提交與推送依 [Git 推送檢查](references/git-push.md) 逐項核對。交接依 session-handoff，清理工作樹依上方工作樹與發布檢查。用 `superpowers:verification-before-completion` 確認新鮮證據，依 `superpowers:finishing-a-development-branch` 和使用者授權整合。交付前確認最終候選的審查仍有效。要寫 Redmine 時先讀 [redmine-waf.md](references/redmine-waf.md) 及已安裝的工單規範／`redmine:redmine-issue-writing`；只依授權發布註記及附圖。有驗收回寫時，按驗收項逐項交付已驗、未驗及附件，依 `bdd-skills:bdd-issue-reply-audit` 核對已刊登的結果。缺寫入工具時提供可貼上的內容。
 
+跨平台整理 Issue 開單、診斷、評估或驗收回覆草稿時，使用同包 [issue-writing](../issue-writing/SKILL.md)。GitHub Issues、GitLab Issues、Jira 依該技能的平台指引核對目標、欄位及可見範圍。撰寫 Redmine 工單或註記前仍先讀原平台規範及對應骨架。各平台沿用既有寫入與獨立審核流程，缺必要能力只交草稿。
+
 ## Windows 環境異常
 
 Claude Code 和 Codex 遇到 Shell、容器路徑、文字編碼、工作樹連結、服務埠或 SDK 診斷異常時，先按[Windows 疑難排解](references/windows-troubleshooting.md)選擇對應症狀。以無敏感資料的測試區分環境和功能問題，修正後重跑原失敗案例。只要求診斷時不變更設定。
