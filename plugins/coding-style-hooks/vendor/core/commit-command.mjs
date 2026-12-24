@@ -88,6 +88,7 @@ export function parseCommit(command,toolName='Bash') {
   if (toolName === 'PowerShell') {
     const commits = powerShellGit(command,'commit');
     if (!commits.length) return null;
+    if (commits.some(c=>c.unknownRepo)) return {cwdParts:[],skip:false,kind:'unknown-repo'};
     const {cwdParts,unsafe,words} = commits[0];
     return {cwdParts,skip:false,kind:commits.length === 1 && !unsafe && usesIndex(words) ? 'staged' : 'unsupported'};
   }

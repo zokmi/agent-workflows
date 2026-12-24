@@ -18,7 +18,9 @@ PowerShell 可辨識 `git`、`git.exe`、`& git`、`& "C:\Program Files\Git\cmd\
 
 兩端都不模擬前置 `cd` 或 `Set-Location`。請分開操作或明寫 `git -C`。風格檢查遇到先執行其他命令再提交時，沿用索引不確定的放行提示。靜態解析不判斷區塊是否執行，無法可靠涵蓋別名、動態組合、巢狀展開、Invoke-Expression、pwsh -Command、外部 .ps1 或停止解析標記後的完整原生參數語法。
 
-解析器正本為 `skills/coding-style/lib/powershell.mjs`。修改後執行 `node scripts/vendor-core.mjs`，另複製正本至 `plugins/review-gate-hooks/hooks/lib/powershell.mjs`，以 `node scripts/vendor-core.mjs --check` 和 `tests/delivery-review.test.mjs` 核對獨立封裝。
+PowerShell 的 `-C` 目錄含變數，或以 `--git-dir`、`--work-tree`、`--namespace` 指定其他環境時，需要把關的操作會要求確認。不得以目前倉庫或部分路徑的單號、索引或交付紀錄代替。請改用明確的 `git -C` 路徑或在目標倉庫執行。
+
+解析器正本為 `skills/coding-style/lib/powershell.mjs`。修改後執行 `node scripts/vendor-core.mjs` 同步風格和審查插件的兩份副本，以 `node scripts/vendor-core.mjs --check` 和 `tests/delivery-review.test.mjs` 核對獨立封裝。
 
 
 ## coding-style-hooks 選裝行為

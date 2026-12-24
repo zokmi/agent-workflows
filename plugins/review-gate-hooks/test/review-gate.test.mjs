@@ -43,6 +43,23 @@ test('PowerShell 指派右側與停止解析標記的文字範例不能隱藏後
   }
 });
 
+test('PowerShell 目標不明時不可套用目前分支或部分路徑的審查', () => {
+  const cwd = repoOn('ps current ', 'feature/123');
+  for (const options of ['-C "$repo"', '-C . -C $other', '-C$repo', '--git-dir=other/.git',
+    '-C ${repo}', '-C ${env:REPO}', '-C ($repo)', '-C $($repo)', '--work-tree other', '--namespace=dev']) {
+    for (const [hook,action] of [['commit-number-guard','commit -m "#123"'],
+      ['commit-review-gate','commit'],['push-review-guard','push origin HEAD']]) {
+      const command = 'git '+options+' '+action;
+      const output = runHook(hook+'.mjs',{cwd,tool_name:'PowerShell',tool_input:{command}});
+      assert.match(output,/ask/,command);
+      assert.match(output,/目標倉庫/,command);
+    }
+  }
+  for (const command of ['git -C . commit -m "$msg"','git -C . commit -m "#123 ok"']) {
+    assert.equal(runHook('commit-number-guard.mjs',{cwd,tool_name:'PowerShell',tool_input:{command}}),'');
+  }
+});
+
 test('PowerShell 單號取自字面參數，保留路徑、跳脫及多行訊息', () => {
   const cwd = repoOn('ps repo ', 'feature/123');
   const other = repoOn('ps other ', 'feature/456');

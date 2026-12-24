@@ -98,6 +98,7 @@ function main() {
   const command = (input.tool_input && input.tool_input.command) || '';
   let result = null;
   for (const { args, dir } of gitCommands(command, 'commit',input.tool_name)) {
+    if (dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的分支單號，請使用明確的 git -C 路徑。');
     const subject = subjectFromArgs(args);
     if (!subject) continue;
     const branch = currentBranch(resolveGitDir(dir, input.cwd || process.cwd()));

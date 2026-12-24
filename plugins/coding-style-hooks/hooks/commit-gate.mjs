@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** @typedef {typeof import('../vendor/core/runner.mjs').runTool} Run */
-/** @typedef {{stderr:string[],stdout?:{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision?:'deny',permissionDecisionReason?:string,additionalContext?:string}}}} HookResult */
+/** @typedef {{stderr:string[],stdout?:{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision?:'deny'|'ask',permissionDecisionReason?:string,additionalContext?:string}}}} HookResult */
 
 /** 檢查事件輸入為物件。 @param {unknown} value @returns {Record<string,unknown>} */
 function object(value) {
@@ -30,6 +30,11 @@ export async function runCommitGate(input,options={}) {
     const {parseCommit}=await import('../vendor/core/commit-command.mjs');
     const parsed=parseCommit(command,event.tool_name);
     if (!parsed || parsed.skip) return result;
+    if (parsed.kind==='unknown-repo') {
+      result.stdout={hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'ask',
+        permissionDecisionReason:'無法確認目標倉庫的索引。請在目標倉庫執行，或使用明確的 git -C 路徑。'}};
+      return result;
+    }
     const {hookProjectScope,readStaged}=await import('../vendor/core/git.mjs');
     const {runTool}=await import('../vendor/core/runner.mjs');
     /** @type {Run} */

@@ -14,10 +14,12 @@ test('同步所有核心檔及預設規範並抓出遺漏、內容漂移和多�
   const core = 'skills/coding-style/lib/';
   const defaults = 'skills/coding-style/references/default-coding-style.md';
   const vendor = 'plugins/coding-style-hooks/vendor/';
+  const review = join(root,'plugins/review-gate-hooks/hooks/lib/powershell.mjs');
   const samples = [[core + 'a.mjs', vendor + 'core/a.mjs', 'export const a = 1;\n'],
     [core + 'nested/b.mjs', vendor + 'core/nested/b.mjs', 'export const b = 2;\n'],
     [defaults, vendor + 'references/default-coding-style.md', '# 內建規範\n']];
   mkdirSync(dirname(entry), {recursive:true});
+  mkdirSync(dirname(review), {recursive:true});
   copyFileSync(fileURLToPath(new URL('../scripts/vendor-core.mjs', import.meta.url)), entry);
   for (const [from,,body] of samples) {
     const file = join(root, from);
@@ -32,8 +34,16 @@ test('同步所有核心檔及預設規範並抓出遺漏、內容漂移和多�
     });
   }
 
+  const parser = join(root,core,'powershell.mjs');
+  writeFileSync(parser, 'export const parser = 1;');
   assert.equal(invoke('--check').status, 1);
   assert.equal(invoke().status, 0);
+  assert.equal(readFileSync(review,'utf8'),readFileSync(parser,'utf8'));
+  writeFileSync(review,'drift');
+  assert.equal(invoke('--check').status,1);
+  assert.equal(readFileSync(review,'utf8'),'drift');
+  assert.equal(invoke().status,0);
+  assert.equal(readFileSync(review,'utf8'),readFileSync(parser,'utf8'));
   assert.equal(invoke('--check').status, 0);
   for (const [,to,body] of samples) assert.equal(readFileSync(join(root,to),'utf8'), body);
   const missing = join(root, samples[1][1]);

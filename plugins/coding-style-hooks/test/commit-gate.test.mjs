@@ -35,6 +35,9 @@ test('PowerShell 與 Bash 入口都阻擋漂移，忽略文字範例並提示複
   const {root,git,gate}=setup(t);
   /** 執行 PowerShell 事件。 */
   const ps=command=>gate(command,{tool_name:'PowerShell'});
+  for (const command of ['git -C $repo commit','git -C ${env:REPO} commit','git -C . -C "$repo" commit','git --git-dir=other/.git commit']) {
+    assert.equal(ps(command).permissionDecision,'ask',command);
+  }
   mkdirSync(join(root,'docs'));
   writeFileSync(join(root,'docs/coding-style.md'),'---\nextends: false\n---\n');
   assert.deepEqual(ps('git commit'),gate('git commit'));

@@ -72,6 +72,16 @@ function powerShellCommands(command) {
       const assignment = /^\$\w+\s*=(?!=)/.exec(text.slice(i));
       if (assignment) { i += assignment[0].length-1; continue; }
     }
+    // 大括號變數與單一變數的括號運算仍是同一參數，不能切斷後面的 Git 子命令。
+    if (!literal && (c === '$' || (c === '(' && words.at(-1)?.value === '-C'))) {
+      const variable = /^(?:\$\{[^{}\r\n]+\}|\$?\(\s*\$[\w:]+\s*\))/.exec(text.slice(i));
+      if (variable) {
+        started = dynamic = true;
+        value += variable[0];
+        i += variable[0].length-1;
+        continue;
+      }
+    }
     if (!literal && !started && c === '#') {
       while (i+1 < text.length && text[i+1] !== '\n') i++;
       continue;
@@ -138,19 +148,23 @@ export function powerShellGit(command, action) {
   for (const [index,{words,skip}] of parts.entries()) {
     if (words[0].dynamic || !gitExecutable.test(words[0].value)) continue;
     const cwdParts = [];
+    // 目標倉庫與索引可信度分開判斷，訊息變數不影響倉庫定位。
+    let unknownRepo = false;
     let unsafe = index > 0 || words.some(w => w.dynamic);
     let i = 1;
     while (words[i]?.value.startsWith('-')) {
       const flag = words[i++].value;
       if (flag.startsWith('-C')) {
         const dir = flag.length > 2 ? words[i-1] : words[i++];
-        if (dir && !dir.dynamic) cwdParts.push(flag.length > 2 ? flag.slice(2) : dir.value);
+        if (!dir || dir.dynamic) unknownRepo = true;
+        else cwdParts.push(flag.length > 2 ? flag.slice(2) : dir.value);
       } else if (flag !== '--no-pager') {
+        if (/^--(?:git-dir|work-tree|namespace)(?:=|$)/.test(flag)) unknownRepo = true;
         unsafe = true;
         if (['-c','--git-dir','--work-tree','--namespace','--config-env'].includes(flag)) i++;
       }
     }
-    if (words[i]?.value === action) result.push({cwdParts,skip,unsafe,words:words.slice(i+1)});
+    if (words[i]?.value === action) result.push({cwdParts:unknownRepo ? [] : cwdParts,unknownRepo,skip,unsafe,words:words.slice(i+1)});
   }
   return result;
 }

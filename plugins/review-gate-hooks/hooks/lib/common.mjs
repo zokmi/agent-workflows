@@ -131,7 +131,8 @@ export function runSafely(name, main) {
  */
 export function gitCommands(command, action, toolName='Bash') {
   if (toolName === 'PowerShell') {
-    return powerShellGit(command,action).map(({cwdParts,skip,words}) => ({dir:cwdParts,skip,args:words}));
+    return powerShellGit(command,action).map(({cwdParts,unknownRepo,skip,words}) =>
+      ({dir:unknownRepo ? undefined : cwdParts,skip,args:words}));
   }
   const pattern = new RegExp('^\\s*((?:\\w+=\\S*\\s+)*)git\\s+(' + GIT_GLOBAL_OPTIONS + ')' + action + '(?=\\s|$)');
   const commands = [];

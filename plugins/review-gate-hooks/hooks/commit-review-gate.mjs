@@ -59,6 +59,7 @@ function main() {
   if (!commits.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path, { since: 'first' });
   for (const commit of commits) {
+    if (commit.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的提交審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(commit.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
     if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');

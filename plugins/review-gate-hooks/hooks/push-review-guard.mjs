@@ -70,6 +70,7 @@ function main() {
   if (!pushes.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path);
   for (const push of pushes) {
+    if (push.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的推送審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(push.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
     if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
