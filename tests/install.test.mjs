@@ -44,6 +44,7 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
   assert.ok(releasedSkills.includes('delivery-review'));
   assert.ok(releasedSkills.includes('sql-migration-review'));
   assert.ok(releasedSkills.includes('session-handoff'));
+  assert.ok(releasedSkills.includes('issue-writing'));
   assert.ok(releasedSkills.includes('workflow-config'));
   const destinations = ['.agents', '.claude'].flatMap(agent =>
     releasedSkills.map(name => join(root, agent, 'skills', name)));
