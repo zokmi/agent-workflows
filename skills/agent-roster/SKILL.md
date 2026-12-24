@@ -292,3 +292,15 @@ node bin/agent-roster.mjs compare --hook-checks checks.json --claude-session-id 
 | worktree-dependencies | 相符的鎖檔、不相符的鎖檔 |
 
 前四列需 allow 及 ask、deny、block 中至少一種。後三列需 applied 與 skipped，兩者都要確認 Hook 有觸發。hookCoverage.purposes 的 parity 僅在兩端當輪 host、24 小時內、正反案例均通過且預期集合相同時顯示 matched。兩端案例不同為 different-cases，誤攔、漏攔或未觸發為 failed。只有腳本、舊摘要、過期、未來時間、會話不符或缺證據時為 unverified。逐端看 evidence 和 script 查明原因。既有 observed、verifiedOnly 保留原義。
+
+### 雙端差異與記憶整併預覽
+
+Claude Code、Codex 沿用上面的 `compare` 指令，直接讀取 JSON。提供兩端會話清單、插件清單及已驗證的記憶索引，可減少無法判定的項目。
+
+| 欄位 | 判讀與處理 |
+| --- | --- |
+| `skillDifferences` | 先看 agent 與 reasons。disabled、denied 保留政策，若實測允許則核對政策是否生效。automatic-blocked、manual-blocked 分別檢查自動和手動權限。multiple-sources、different-source 先查來源。different-version、not-found 核對版本與安裝。清單不足時一併查看 pluginReviews，不逕行補裝。 |
+| `pluginReviews[].skills[].behavior`、`resourceGroups[].behavior` | 按 Markdown 變動行辨識 permissions、command、delegation、branch。與 impact 的腳本差異一起判讀。這些關鍵字只能提示複驗方向，範例文字也可能命中。 |
+| `memoryReviews` | 疑似引用按檔案狀態與歷史行線索分類。current、pending、unspecified 核對當輪能力，expired 檢查時效，archived、historical 保留追溯。沿用 memoryFindings 時仍排除純歷史行。 |
+| `memoryMerges` | 比對跨檔至少 20 個 UTF-16 單位的段落，正規化水平空白並保留換行。依 locations 的 memory、memoryId（有索引時）與起迄行核對來源。遇到過期或封存先保留歷史。其餘逐段核對適用範圍，預覽不改檔。實際整併前另取得授權並備份原檔和索引，重建索引複查，必要時一併還原。 |
+| `hookCoverage.auxiliary` | 逐端統計 RTK、Orca、Herdr 及 Codex 包裝入口。只辨識字面命令或固定的 Orca 回退格式。未知命令留在 unclassified，入口名稱不證明執行效果，也不計入八項用途實測。 |

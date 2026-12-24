@@ -13,9 +13,36 @@ const scripts = new Map([
   ['link-node-modules.mjs',['worktree-dependencies','SessionStart','PostToolUse','PostToolUseFailure','PermissionDenied','UserPromptSubmit']],
 ]);
 
+/** 僅辨識入口名稱，不將第三方包裝器計入原生 Hook 實測。 */
+function auxiliaryPurpose(words) {
+  const base = word=>word?.split(/[\\/]/).at(-1).toLowerCase();
+  const exe = base(words[0])?.replace(/\.exe$/,'');
+  if (exe==='rtk' && words[1]==='hook') return 'rtk-hook';
+  if (exe==='orca-agent-hook') return 'orca-agent';
+  if (exe==='codex-hook.cmd') return 'codex-wrapper';
+  if (exe==='cmd' && words.slice(1,4).join(' ').toLowerCase()==='/d /s /c' &&
+      base(words[4])==='orca-agent-hook.exe') return 'orca-agent';
+  if (exe==='pwsh' || exe==='powershell') {
+    let i=1;
+    while (/^-(?:noprofile|noninteractive|nologo)$/i.test(words[i])) i++;
+    if (/^-executionpolicy$/i.test(words[i]) && /^bypass$/i.test(words[i+1])) i+=2;
+    if (/^-file$/i.test(words[i]) && base(words[i+1])==='herdr-agent-state.ps1') return 'herdr-state';
+  }
+  return null;
+}
+
+/** 只接受固定的 Orca 錯誤回退格式，保持原有命令正規化邊界。 */
+function orcaWrapper(command,args) {
+  return /^(?:[a-z]:[\\/][\w.\\/-]+[\\/])?cmd\.exe$/i.test(command) &&
+    args.length===11 && args.slice(0,4).join(' ')==='/d /v:off /c 2>nul' &&
+    /^(?:[a-z]:[\\/][\w. \\/-]+[\\/])?orca-agent-hook\.exe$/i.test(args[4]) &&
+    /^[\w-]+$/.test(args[5]) && args.slice(6).join(' ')==='|| (echo {}& exit 0)';
+}
+
 /** 只將已知事件中的直接 Node 腳本視為配置線索，絕不執行命令。 */
-export function hookPurpose(event,words) {
-  if (!words || !/(^|[\\/])node(?:\.exe)?$/i.test(words[0]) || !words[1]) return null;
+export function hookPurpose(event,words,command,args) {
+  if (!words) return args && orcaWrapper(command,args) ? "orca-wrapper" : null;
+  if (!/(^|[\\/])node(?:\.exe)?$/i.test(words[0]) || !words[1]) return auxiliaryPurpose(words);
   const [purpose,...events] = scripts.get(words[1].split(/[\\/]/).at(-1)) ?? [];
   return events.includes(event) ? purpose : null;
 }
@@ -102,8 +129,12 @@ export function hookCoverage(claude,codex,checks,sources,sessionIds={},now=Date.
   if (!Array.isArray(checks)) throw invalid;
   const installations = installedHooks(sources);
   const purposes = [...scripts.values()].map(([purpose])=>({purpose}));
-  const unclassified = {};
+  const unclassified = {}, auxiliary = {};
   for (const [agent,entries] of Object.entries({claude,codex})) {
+    const counts = auxiliary[agent] = {};
+    for (const key of entries) {
+      if (key && !purposes.some(row=>row.purpose===key)) counts[key]=(counts[key] ?? 0)+1;
+    }
     unclassified[agent] = entries.filter(p=>!p).length;
     for (const row of purposes) {
       const state = installations[agent].get(row.purpose);
@@ -148,5 +179,5 @@ export function hookCoverage(claude,codex,checks,sources,sessionIds={},now=Date.
     row.verifiedOnly = (a.observed==='passed')===(b.observed==='passed') ? null :
       a.observed==='passed'?'claude':'codex';
   }
-  return {unclassified,purposes};
+  return {unclassified,purposes,auxiliary};
 }
