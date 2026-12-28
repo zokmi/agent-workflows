@@ -100,6 +100,7 @@ test('backup 和 restore 換機保留兩端不同版本、參考文件及回復�
   const old = a.ok('import',a.source,'--apply').digest;
   a.ok('enable','my-notes','--apply');
   a.put(join(a.source,'references/help.md'),'PRIVATE');
+  a.put(join(a.source,'scripts/demo.mjs'),'throw new Error();');
   const next = a.ok('sync','my-notes').digest;
   a.ok('sync','my-notes','--agent','codex','--expect',next,'--apply');
   const plan = a.ok('backup',file);
@@ -119,6 +120,7 @@ test('backup 和 restore 換機保留兩端不同版本、參考文件及回復�
   assert.ok(item.path.startsWith(b.home));
   assert.deepEqual(item.installed,{claude:old,codex:next});
   assert.equal(readFileSync(join(b.home,'.agents/skills/my-notes/references/help.md'),'utf8'),'PRIVATE');
+  assert.equal(readFileSync(join(b.home,'.agents/skills/my-notes/scripts/demo.mjs'),'utf8'),'throw new Error();');
   assert.equal(existsSync(join(b.home,'.claude/skills/my-notes/references')),false);
   assert.equal(b.run('restore',file,'--expect',plan.digest,'--apply').status,1);
   b.ok('rollback','my-notes','--version',old,'--apply');
@@ -206,12 +208,37 @@ function privateRepo(home) {
   return {path,git};
 }
 
+test('腳本只作為資料同步，保留版本、清理暫存並拒絕非法來源', async t => {
+  const {validateFiles} = await import('../skills/custom-skills/bin/source.mjs');
+  const {home,source,doc,put,ok} = fixture(t);
+  const file = 'scripts/demo.mjs';
+  const script = 'if (![1].includes(2)) throw new Error("不得執行"); // ](非文件)';
+  for (const path of ['demo.mjs','scripts/demo.js','scripts/../demo.mjs','scripts/aux.mjs','references/demo.mjs','scripts/a/b.mjs']) {
+    assert.throws(()=>validateFiles('my-notes',[['SKILL.md',doc],[path,script]]));
+  }
+  for (const text of ['password=example','a\0b','x'.repeat(512*1024+1)]) {
+    assert.throws(()=>validateFiles('my-notes',[['SKILL.md',doc],[file,text]]));
+  }
+  put(join(source,'SKILL.md'),doc+'[腳本](scripts/demo.mjs)');
+  put(join(source,file),script);
+  const first = ok('import',source,'--apply').digest;
+  ok('enable','my-notes','--apply');
+  put(join(source,file),script+'\n');
+  const next = ok('sync','my-notes').digest;
+  assert.notEqual(first,next);
+  ok('sync','my-notes','--expect',next,'--apply');
+  ok('rollback','my-notes','--version',first,'--apply');
+  assert.equal(readFileSync(join(home,'.agents/skills/my-notes',file),'utf8'),script);
+  ok('disable','my-notes','--apply');
+});
+
 test('git-push 與 git-pull 只搬移已核准的技能，首次停用並保留雙端狀態', t => {
   const a = fixture(t), b = fixture(t);
   const {path,git} = privateRepo(a.home);
   const push = ['git-push','my-notes','--repo',path];
   const pull = ['git-pull','my-notes','--repo',path];
   a.put(join(a.source,'references/help.md'),'sample');
+  a.put(join(a.source,'scripts/demo.mjs'),'throw new Error();');
   a.ok('import',a.source,'--apply');
   const first = a.ok(...push);
   assert.equal(first.head,null);
@@ -219,13 +246,14 @@ test('git-push 與 git-pull 只搬移已核准的技能，首次停用並保留�
   assert.equal(a.run(...push,'--apply').status,1);
   a.ok(...push,'--apply','--expect',first.expect);
   const ref = 'refs/heads/skills/user/my-notes';
-  assert.equal(git('ls-tree','-r','--name-only',ref),'SKILL.md\nreferences/help.md');
+  assert.equal(git('ls-tree','-r','--name-only',ref),'SKILL.md\nreferences/help.md\nscripts/demo.mjs');
   const plan = b.ok(...pull);
   assert.deepEqual(b.ok('list').sources,[]);
   b.ok(...pull,'--apply','--expect',plan.expect);
   const entry = b.ok('list').sources[0];
   assert.deepEqual(entry.enabled,[]);
   assert.equal(readFileSync(join(entry.path,'references/help.md'),'utf8'),'sample');
+  assert.equal(readFileSync(join(entry.path,'scripts/demo.mjs'),'utf8'),'throw new Error();');
   b.ok('enable','my-notes','--apply');
   a.put(join(a.source,'SKILL.md'),a.doc+'second');
   assert.equal(a.run(...push).status,1);

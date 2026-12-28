@@ -46,15 +46,17 @@ function download(git,head,name) {
 
 /** 只建立已驗證快照的樹，避免加入工作區、索引、使用者資料或其他技能。 */
 function upload(git,url,ref,head,source) {
-  const root = [],refs = [];
+  const root = [], folders = new Map();
   for (const [file,text] of source.files) {
     const oid = git(['hash-object','-w','--stdin'],text).trim();
-    const target = file === 'SKILL.md' ? root : refs;
-    target.push('100644 blob '+oid+'\t'+file.split('/').at(-1)+'\0');
+    const [dir,leaf] = file.split('/');
+    if (leaf && !folders.has(dir)) folders.set(dir,[]);
+    const target = leaf ? folders.get(dir) : root;
+    target.push('100644 blob '+oid+'\t'+(leaf ?? file)+'\0');
   }
-  if (refs.length) {
-    const sub = git(['mktree','-z'],refs.join('')).trim();
-    root.push('040000 tree '+sub+'\treferences\0');
+  for (const [dir,entries] of folders) {
+    const sub = git(['mktree','-z'],entries.join('')).trim();
+    root.push('040000 tree '+sub+'\t'+dir+'\0');
   }
   const tree = git(['mktree','-z'],root.join('')).trim();
   const commit = git(['commit-tree',tree,...head?['-p',head]:[],'-m','sync: '+source.name]).trim();

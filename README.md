@@ -2,15 +2,15 @@
 
 Claude Code 和 Codex 共用的開發、審查與交付技能。需要 Git、Node.js 20 以上，以及要使用的 Agent CLI。
 
-## v1.0.0
+## v1.0.1
 
-[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.0.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
+[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.0.1) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
 
-本版將 11 個工具整合為 `agent-workflows` 指令，保留原有技能入口。Codex 主插件新增四個 Hook 事件，交付審查也會核對審查代理的唯讀權限。
+Claude Code 和 Codex 的 `custom-skills` 現在可以同步、備份及還原 `scripts/*.mjs`。管理器不會執行腳本。使用含腳本的技能前，請先將各裝置的插件更新到 v1.0.1，並在執行前審閱腳本。
 
 ## 安裝 CLI
 
-下載並解壓縮 v1.0.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
+下載並解壓縮 v1.0.1 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
 
 ```sh
 npm pack
