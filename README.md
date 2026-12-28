@@ -2,19 +2,19 @@
 
 Claude Code 和 Codex 共用的開發、審查與交付技能。需要 Git、Node.js 20 以上，以及要使用的 Agent CLI。
 
-## v1.1.0
+## v1.1.1
 
-[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.1.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
+[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.1.1) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
 
-新增 [`agent-roster update-refs`](#同步第三方插件的子代理與提示詞引用)。第三方插件升級後，指定名稱與版本就能預覽子代理與 Markdown 提示詞需要更新或補上的技能引用。加上 `--apply` 才會寫入。
+修正 [`agent-roster update-refs`](#同步第三方插件的子代理與提示詞引用) 混用 Claude Code 與 Codex 插件版本的問題。可用 `--agent` 指定執行端，共用提示詞可分端記錄版本。這次也修正了通用子代理派工和 BDD 審核檔的誤判，並同步兩端的交付審查規範。
 
 ## 安裝 CLI
 
-下載並解壓縮 v1.1.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
+下載並解壓縮 v1.1.1 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
 
 ```sh
 npm pack
-npm install -g ./agent-workflows-1.1.0.tgz
+npm install -g ./agent-workflows-1.1.1.tgz
 agent-workflows --version
 agent-workflows --help
 ```
@@ -91,7 +91,7 @@ agent-workflows agent-roster update-refs --plugin bdd-skills --version 5.43.0
 agent-workflows agent-roster update-refs --plugin bdd-skills --version 5.43.0 --apply
 ```
 
-例如 `prompts/review.md` 寫著「請審查 BDD 情境」，新版也提供 `bdd-scenario-audit`，預覽就會建議補上 `bdd-skills:bdd-scenario-audit`。先確認 `inference` 為 `ready` 並核對變動，再執行第二行。遇到誤判可用 `--no-auto` 關閉推斷。詳見[掃描範圍與限制](skills/agent-roster/SKILL.md#更新第三方插件引用)。
+例如 `prompts/review.md` 寫著「請審查 BDD 情境」，新版也提供 `bdd-scenario-audit`，預覽就會建議補上 `bdd-skills:bdd-scenario-audit`。先確認 `inference` 為 `ready` 並核對變動，再執行第二行。兩端版本不同時，分別指定 `--agent claude` 或 `--agent codex` 與該端版本。遇到誤判可用 `--no-auto` 關閉推斷。詳見[掃描範圍與限制](skills/agent-roster/SKILL.md#更新第三方插件引用)。
 
 ### 更新 Agent Workflows
 
