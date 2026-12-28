@@ -34,7 +34,7 @@ test('B1 跨端路由分開呈現當輪證據、授權與缺少的資格', t=>{
   Object.assign(reviewer,{authorized:true,readOnly:true});
   assert.equal(row().codex.status,'planned');
   options.sessionIds={codex:'PRIVATE'};
-  options.reviewChecks=[{agent:'codex',review:reviewer.review,provider:reviewer.provider,sessionId:'PRIVATE',
+  options.reviewChecks=[{agent:'codex',review:reviewer.review,provider:reviewer.provider,effectiveTools:['read_file'],sessionId:'PRIVATE',
     outcome:'passed',checkedAt:new Date().toISOString()}];
   assert.equal(row().codex.status,'verified');
   assert.equal(row().codex.route,'equivalent');

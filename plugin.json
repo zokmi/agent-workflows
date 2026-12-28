@@ -1,6 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-workflows",
-  "version": "0.2.35",
-  "description": "Shared development, review, and verification workflow."
+  "version": "1.0.0",
+  "description": "Shared development, review, and verification workflow.",
+  "extensions": {
+    "com.openai": {
+      "hooks": "./.codex-plugin/hooks.json"
+    }
+  }
 }

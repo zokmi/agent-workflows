@@ -67,6 +67,8 @@ node bin/candidate.mjs origin/develop --feature --session codex.txt --agent code
 
 ### 核實本輪實測的有效期
 
+使用替代人選時以嚴格模式取得當輪完整 effectiveTools，逐項核對唯讀權限。缺資料、工具可寫或出現 read-only-required 時維持待審。不得移除實測參數以規避。人選檔的 readOnly 宣告、簡式規劃與工具清單均無法取代逐項授權與獨立審查報告。
+
 兩端可使用 [agent-roster 的實測格式](../agent-roster/SKILL.md#審查能力與會話時效) 啟用嚴格判定。先核實本輪設定、拒絕規則及可用清單，剔除停用者。CLI 不會自行讀取當前宿主的權限。會話代號須獨立取得，實測時間須在最近 24 小時內。
 
 ```sh

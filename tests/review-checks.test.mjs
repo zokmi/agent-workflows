@@ -43,7 +43,7 @@ test('B1 只接受當輪、當端、當項及當人的新鮮實測，停用與�
 
 test('B1 只推薦通過當輪實測的備選人，仍需獨立授權',()=>{
   const provider='readonly-auditor';
-  const probe={...native,provider};
+  const probe={...native,provider,effectiveTools:['Read']};
   const get=reviewChecks=>checkedRoutes([provider],{agent:'claude',reviews:['code-review'],
     sessionId:native.sessionId,reviewChecks,now})[0];
   for(const outcome of ['disabled','blocked','failed','unknown']) {
@@ -60,7 +60,7 @@ test('B1 只推薦通過當輪實測的備選人，仍需獨立授權',()=>{
 test('B1 無完整人選核對、當輪實測或逐項授權，不能替代審查',()=>{
   const reviewer={agent:'codex',review:'code-review',provider:'team:reader',
     qualified:true,authorized:true,independent:true,readOnly:true};
-  const probe={...native,agent:'codex',provider:reviewer.provider};
+  const probe={...native,effectiveTools:['read_file'],agent:'codex',provider:reviewer.provider};
   const opts={agent:'codex',reviews:['code-review'],allowed:new Map([['code-review',reviewer.provider]]),
     reviewers:[reviewer],reviewChecks:[probe],sessionId:native.sessionId,now};
   const get=changes=>checkedRoutes(['team:reader'],{...opts,...changes})[0];
@@ -116,4 +116,23 @@ test('B1 compare 與 candidate 共用嚴格判定、拒絕缺參數，輸出不�
   assert.equal(report(raw,'--before',checked).status,2);
   for(const r of [roster('--claude-available',session,...args),candidate(...options,...args),
     candidate(...options,...id),candidate(...options,...id,...args,'--verify')]) assert.equal(r.status,2);
+});
+
+test('兩端替代者須有當輪有效工具集合，不能用布林宣告或跨端名稱代替',()=>{
+  for (const [agent,read,extra] of [['claude','Read','Grep'],['codex','read_file','list_dir']]) {
+    const reviewer={agent,review:'security-review',provider:'team:security',
+      qualified:true,authorized:true,independent:true,readOnly:true};
+    const probe={...native,agent,review:reviewer.review,provider:reviewer.provider};
+    const check=fields=>checkedRoutes([reviewer.provider],{agent,now,reviews:[reviewer.review],
+      reviewers:[reviewer],sessionId:probe.sessionId,reviewChecks:[{...probe,...fields}],
+      allowed:new Map([[reviewer.review,reviewer.provider]])})[0];
+    assert.equal(check({}).reason,'read-only-required');
+    assert.equal(check({effectiveTools:[read,extra]}).route,'equivalent');
+    for (const tools of [[],[extra],[read,'Bash'],[read,'Write'],[read,'exec_command'],[read,'apply_patch'],
+      [read,'DeferredToolPlaceholder'],[read,'Agent'],['Read','read_file']]) {
+      assert.equal(check({effectiveTools:tools}).reason,'read-only-required');
+    }
+    assert.throws(()=>check({effectiveTools:'Read'}));
+    assert.equal(check({effectiveTools:[read],sessionId:'old'}).reason,'session-mismatch');
+  }
 });
