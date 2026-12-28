@@ -137,6 +137,8 @@ node bin/agent-roster.mjs compare --claude-available claude.txt --available code
 
 ### 審查能力與會話時效
 
+一般、資安替代人選的 passed 實測須附 effectiveTools。逐端逐人從本輪受限代理取得完整有效工具名稱，禁止刪除未知工具、依名稱推測或複製範例。Claude 限 Read、Glob、Grep 且必須有 Read。Codex 限 read_file、list_dir、grep_files 且必須有 read_file。若宿主無法提供完整清單，或有 Shell、寫入、派工、延遲載入工具，保留待審。無實測的舊式規劃不證明唯讀或審查完成。
+
 要確認本輪確有能力執行審查，在可信任的工作樹外準備 `--review-checks` JSON 陣列。逐項記錄隔離測試結果。用當輪另行取得的非機密代號比對，勿用帳號、憑證、私人對話或直接從舊檔複製代號。兩端可分開執行。
 
 ```sh
@@ -146,7 +148,7 @@ node bin/agent-roster.mjs compare --available codex.txt --codex-session-id cx-42
 ```json
 [
   {"agent":"claude","review":"code-review","provider":"code-review","sessionId":"cc-31","checkedAt":"2026-01-01T01:00:00Z","outcome":"passed"},
-  {"agent":"codex","review":"security-review","provider":"team:security","sessionId":"cx-42","checkedAt":"2026-01-01T01:03:00Z","outcome":"passed"}
+  {"agent":"codex","review":"security-review","provider":"team:security","effectiveTools":["read_file","grep_files"],"sessionId":"cx-42","checkedAt":"2026-01-01T01:03:00Z","outcome":"passed"}
 ]
 ```
 

@@ -2,5 +2,6 @@
   "name": "agent-workflows",
   "version": "0.2.35",
   "description": "Shared development, review, and verification workflow.",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "hooks": "./.codex-plugin/hooks.json"
 }

@@ -73,7 +73,7 @@ function parity(a,b) {
 }
 
 /** 只檢查已安裝插件內固定位置的已知腳本，不追查命令所指的檔案。 */
-function installedHooks({ plugins = {}, installed, cache } = {}) {
+function installedHooks({ plugins = {}, installed, cache } = {}, configured) {
   const result = {claude:new Map(),codex:new Map()};
   /** 同用途的安裝來源若有不同啟用狀態，保留未知以便查證。 */
   function collect(owners,root,reader,state) {
@@ -96,6 +96,23 @@ function installedHooks({ plugins = {}, installed, cache } = {}) {
     if (matches.length===1) {
       const {path,reader} = matches[0];
       collect(result.codex,path,reader,codex.runtimeState);
+      if (id!=='agent-workflows@zokmi-workflows' || codex.runtimeState!=='enabled') continue;
+      const manifest = reader.readJson(join(path,'plugin.json'));
+      const legacy = reader.readJson(join(path,'.codex-plugin','plugin.json'));
+      const entry = manifest?.extensions?.['com.openai']?.hooks ?? legacy?.hooks;
+      if (entry!=='./.codex-plugin/hooks.json' || reader.kind(join(path,'plugins','codex.mjs'))!=='file') continue;
+      const config = reader.readJson(join(path,'.codex-plugin','hooks.json'))?.hooks;
+      // 只核對固定入口與實際檔案。宿主信任及觸發仍須另外實測。
+      for (const [file,[purpose,event]] of scripts) {
+        const group = file==='commit-gate.mjs' || file==='post-edit.mjs' ? 'coding-style' :
+          /^(worktree|link|prune)/.test(file) ? 'worktree-env' : 'review-gate';
+        if (reader.kind(join(path,'plugins',group+'-hooks','hooks',file))!=='file') continue;
+        result.codex.set(purpose,codex.runtimeState);
+        const matcher = {PreToolUse:'^Bash$',PostToolUse:'^(Bash|apply_patch)$'}[event];
+        if (Array.isArray(config?.[event]) && config[event].some(rule=>rule?.matcher===matcher &&
+          Array.isArray(rule?.hooks) && rule.hooks.some(h=>h?.type==='command' &&
+            h.command==='node "${PLUGIN_ROOT}/plugins/codex.mjs"'))) configured.push(purpose);
+      }
     }
   }
   return result;
@@ -127,10 +144,11 @@ function verifyCases(cases,invalid,choices=decisions) {
 export function hookCoverage(claude,codex,checks,sources,sessionIds={},now=Date.now()) {
   const invalid = new Error('Hook 用途實測格式錯誤');
   if (!Array.isArray(checks)) throw invalid;
-  const installations = installedHooks(sources);
+  const configured = [...codex];
+  const installations = installedHooks(sources,configured);
   const purposes = [...scripts.values()].map(([purpose])=>({purpose}));
   const unclassified = {}, auxiliary = {};
-  for (const [agent,entries] of Object.entries({claude,codex})) {
+  for (const [agent,entries] of Object.entries({claude,codex:configured})) {
     const counts = auxiliary[agent] = {};
     for (const key of entries) {
       if (key && !purposes.some(row=>row.purpose===key)) counts[key]=(counts[key] ?? 0)+1;

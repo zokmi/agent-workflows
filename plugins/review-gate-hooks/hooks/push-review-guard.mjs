@@ -77,6 +77,8 @@ function main() {
     if (evidence && !pushesReviewedHead(command, evidence,input.tool_name)) {
       return emitPreToolUse('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
     }
+    // Codex 無 Claude 對話時不可將缺少實測視為已完成審查。
+    if (input.codex && !evidence) return emitPreToolUse('deny','推送前請以 delivery-review 保存最新 HEAD 的審查紀錄。');
     if (evidence || !reviews) continue;
     const branch = currentBranch(cwd) || '';
     const missing = missingPushReviews(branch, reviews);
