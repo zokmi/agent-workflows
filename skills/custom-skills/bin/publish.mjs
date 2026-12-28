@@ -1,7 +1,7 @@
 import { remember, restore, verifyGit, versions } from './versions.mjs';
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { Conflict, local, snapshot } from './source.mjs';
+import { Conflict, local, snapshot, subdirectories } from './source.mjs';
 import { isWithin } from '../../agent-roster/lib/paths.mjs';
 
 export const agents = {claude:'.claude',codex:'.agents'};
@@ -56,12 +56,12 @@ function cleanup(row,name) {
     owned(row.old,name,row.expected);
     const old = snapshot(row.old,name);
     for (const file of old.files.keys()) unlinkSync(local(join(row.old,file)));
-    if (exists(join(row.old,'references'))) rmdirSync(join(row.old,'references'));
+    for (const dir of subdirectories) if (exists(join(row.old,dir))) rmdirSync(join(row.old,dir));
     rmdirSync(row.old);
   }
   if (exists(row.next)) {
     for (const path of row.written) unlinkSync(local(path));
-    if (exists(join(row.next,'references'))) rmdirSync(join(row.next,'references'));
+    for (const dir of subdirectories) if (exists(join(row.next,dir))) rmdirSync(join(row.next,dir));
     rmdirSync(row.next);
   }
   rmdirSync(row.temp);
