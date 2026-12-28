@@ -35,6 +35,82 @@ function skillFixture({ root, put }, skill, description, body = '', version = '2
   put(dir + '/SKILL.md', '---\nname: ' + skill + '\ndescription: ' + description + '\n---\n' + body);
 }
 
+test('兩端版本不同時，自動與指定端都不改另一端的文件或快取路徑', t => {
+  const f = fixture(t);
+  const args = ['--plugin', 'demo', '--version', '2.0.0', '--home', join(f.root, 'home'), '--apply'];
+  skillFixture(f, 'audit-orders', '核對訂單付款明細');
+  const old = 'home/.claude/plugins/cache/shop/demo/1.0.0/skills/old';
+  mkdirSync(join(f.root, old), { recursive: true });
+  f.put(old + '/SKILL.md', '---\nname: old\n---');
+  mkdirSync(join(f.root, '.codex'));
+  f.put('.codex/AGENTS.md', '核對訂單付款明細');
+  f.put('.claude/agents/check.md', 'demo:old');
+  f.put('CLAUDE.md', 'demo:old');
+  f.put('AGENTS.md', '~/.claude/plugins/cache/shop/demo/1.0.0/skills/old/SKILL.md');
+  updateRefs(args, f.root);
+  assert.equal(f.get('CLAUDE.md'), 'demo:old');
+  assert.equal(f.get('.claude/agents/check.md'), 'demo:old');
+  assert.match(f.get('.codex/AGENTS.md'), /demo:audit-orders/);
+  assert.match(f.get('AGENTS.md'), /1\.0\.0/);
+  assert.deepEqual(updateRefs([...args, '--agent', 'codex'], f.root).changes, []);
+  for (const extra of [['--file', 'CLAUDE.md'], ['--expect', '.claude/agents/check.md=old']]) {
+    assert.throws(() => updateRefs([...args, '--agent', 'codex', ...extra], f.root));
+  }
+  assert.throws(() => updateRefs([...args, '--agent', 'claude', '--no-auto'], f.root));
+  assert.throws(() => updateRefs([...args, '--agent', 'invalid'], f.root));
+});
+
+test('通用代理不因被派工就引入上游技能，情境版次與審核檔不代表情境審核', () => {
+  const skills = [{ name: 'requesting-code-review', description: '', instructions: ['Dispatch a `general-purpose` subagent'] }];
+  assert.equal(inferRefs('.claude/agents/general-purpose.md', 'General purpose', 'superpowers', skills).size, 0);
+  const audit = [{ name: 'bdd-scenario-audit', description: '唯讀檢核 BDD 文件', instructions: [] }];
+  const text = '檢查情境版次、run、截圖、平行彙總及審核檔屬於相同候選。依 bdd-skills:bdd-result-audit 處理。';
+  assert.equal(inferRefs('SKILL.md', text, 'bdd-skills', audit).size, 0);
+  assert.equal(inferRefs('SKILL.md', '核對 BDD 情境版次及審核檔。', 'bdd-skills', audit).size, 0);
+  assert.equal(inferRefs('SKILL.md', '核對 BDD 情境審核檔是否與 run 同版。', 'bdd-skills', audit).size, 0);
+  assert.equal(inferRefs('SKILL.md', '請執行 BDD 情境稽核。', 'bdd-skills', audit).size, 1);
+});
+
+test('共用提示詞分端記錄版本，不能因重跑覆蓋另一端的版本', t => {
+  const f = fixture(t);
+  const base = ['--plugin', 'demo', '--home', join(f.root, 'home'), '--apply'];
+  skillFixture(f, 'audit-orders', '核對訂單付款明細');
+  mkdirSync(join(f.root, 'home/.claude/plugins/cache/shop/demo/1.0.0'), { recursive: true });
+  mkdirSync(join(f.root, 'prompts'));
+  f.put('prompts/pay.md', 'demo:audit-orders\n<!-- plugin-ref demo version=0.1.0 -->\n');
+  for (const [agent, version] of [['claude', '1.0.0'], ['codex', '2.0.0'], ['claude', '1.0.0']]) {
+    updateRefs([...base, '--agent', agent, '--version', version], f.root);
+  }
+  assert.match(f.get('prompts/pay.md'), /agent=claude version=1.0.0/);
+  assert.match(f.get('prompts/pay.md'), /agent=codex version=2.0.0/);
+  assert.doesNotMatch(f.get('prompts/pay.md'), /version=0\.1\.0/);
+  f.put('.claude/agents/pay.md', f.get('prompts/pay.md'));
+  assert.deepEqual(updateRefs([...base, '--agent', 'claude', '--version', '1.0.0'], f.root).changes, []);
+});
+
+test('Codex 工作樹中的 Claude 文件仍屬於 Claude，指定設定目錄也不能越端', t => {
+  const f = fixture(t);
+  skillFixture(f, 'audit-orders', '核對訂單付款明細');
+  const dir = '.codex/worktrees/abc/repo';
+  mkdirSync(join(f.root, dir, '.claude/agents'), { recursive: true });
+  for (const file of ['CLAUDE.md', '.claude/agents/check.md', 'AGENTS.md']) f.put(dir + '/' + file, 'demo:old');
+  const args = ['--agent', 'codex', '--plugin', 'demo', '--version', '2.0.0', '--home', join(f.root, 'home')];
+  assert.deepEqual(updateRefs(args, join(f.root, dir)).changes.map(change => change.file), ['AGENTS.md']);
+  assert.throws(() => updateRefs([...args, '--file', 'agents/check.md'], join(f.root, dir, '.claude')));
+});
+
+test('Claude 工作樹和空快取不能把 Codex 技能推斷套到 Claude', t => {
+  const f = fixture(t);
+  skillFixture(f, 'audit-orders', '核對訂單付款明細');
+  mkdirSync(join(f.root, 'home/.claude/plugins/cache/shop/demo/2.0.0'), { recursive: true });
+  const dir = '.claude/worktrees/topic';
+  mkdirSync(join(f.root, dir), { recursive: true });
+  f.put(dir + '/CLAUDE.md', '核對訂單付款明細');
+  f.put(dir + '/AGENTS.md', '核對訂單付款明細');
+  const args = ['--plugin', 'demo', '--version', '2.0.0', '--home', join(f.root, 'home')];
+  assert.deepEqual(updateRefs(args, join(f.root, dir)).changes.map(change => change.file), ['AGENTS.md']);
+});
+
 test('不帶 expect，按新版派工、任務說明及技能簡稱自動補缺，忽略舊版與無關文件', t => {
   const f = fixture(t);
   const { root, put, get, run } = f;
@@ -42,7 +118,8 @@ test('不帶 expect，按新版派工、任務說明及技能簡稱自動補缺�
   skillFixture(f, 'old-audit', '核對訂單付款明細', '', '1.0.0');
   skillFixture(f, 'image-check', '檢查圖片格式與尺寸');
   mkdirSync(join(root, 'prompts/nested'), { recursive: true });
-  put('.claude/agents/order-reviewer.md', '負責最後複審。');
+  mkdirSync(join(root, '.codex/agents'), { recursive: true });
+  put('.codex/agents/order-reviewer.md', '負責最後複審。');
   put('prompts/nested/pay.md', '每次發版前核對訂單付款明細。');
   put('AGENTS.md', '執行 `image-check`。');
   put('CLAUDE.md', '檢查結果後交由人工審查。');
@@ -52,7 +129,7 @@ test('不帶 expect，按新版派工、任務說明及技能簡稱自動補缺�
   assert.equal(JSON.parse(preview.stdout).changes.length, 3);
   assert.doesNotMatch(get('AGENTS.md'), /demo:/);
   assert.equal(run('--apply').status, 0);
-  assert.match(get('.claude/agents/order-reviewer.md'), /demo:audit-orders/);
+  assert.match(get('.codex/agents/order-reviewer.md'), /demo:audit-orders/);
   assert.match(get('prompts/nested/pay.md'), /demo:audit-orders/);
   assert.doesNotMatch(get('prompts/nested/pay.md'), /old-audit/);
   assert.match(get('AGENTS.md'), /demo:image-check/);

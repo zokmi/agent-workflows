@@ -7,15 +7,20 @@ import { scanSkills } from './inventory.mjs';
 import { agentName } from './marker.mjs';
 
 /** 只讀取指定版本的技能文字。不同市場或兩端內容衝突時不猜測來源。 */
-export function skillCatalog({ home = homedir(), plugin, version, 'no-auto': disabled }) {
-  if (disabled) return { status: 'disabled', skills: [] };
+export function skillCatalog({ home = homedir(), plugin, version, agent, 'no-auto': disabled }) {
+  const hosts = new Set();
+  const withSkills = new Set();
+  let hasPlugin = false;
   const copies = new Map();
-  for (const host of ['.claude', '.codex']) {
+  for (const host of agent ? ['.' + agent] : ['.claude', '.codex']) {
     const cache = local(join(local(home), host, 'plugins', 'cache'));
     if (!existsSync(cache)) continue;
     for (const market of readdirSync(cache, { withFileTypes: true })) {
       if (!market.isDirectory()) continue;
-      const root = local(join(cache, market.name, plugin, version));
+      const base = local(join(cache, market.name, plugin));
+      if (!existsSync(base)) continue;
+      hasPlugin = true;
+      const root = local(join(base, version));
       if (!existsSync(root)) continue;
       const manifest = join(root, host + '-plugin', 'plugin.json');
       if (existsSync(local(manifest))) {
@@ -24,6 +29,8 @@ export function skillCatalog({ home = homedir(), plugin, version, 'no-auto': dis
         catch { throw new Error('無法讀取插件清單'); }
         if (meta.name !== plugin || (meta.version !== undefined && meta.version !== version)) continue;
       }
+      hosts.add(host.slice(1));
+      if (disabled) continue;
       const reader = createReader(root);
       // 使用既有技能解析器，另限制檔案型別、大小與連結。
       reader.readText = path => existsSync(local(path)) ? read(path) : undefined;
@@ -31,14 +38,21 @@ export function skillCatalog({ home = homedir(), plugin, version, 'no-auto': dis
         .filter(item => /^[a-zA-Z0-9][\w-]*$/.test(item.name))
         .sort((a, b) => a.name.localeCompare(b.name));
       if (!items.length) continue;
+      withSkills.add(host.slice(1));
       if (new Set(items.map(item => item.name)).size !== items.length) throw new Error('新版插件含重複技能名稱');
       copies.set(JSON.stringify(items.map(item => [item.name, item.contentHash])), items);
     }
   }
-  if (copies.size !== 1) return { status: copies.size ? 'ambiguous' : 'not-found', skills: [] };
+  if (!hosts.size && (agent || hasPlugin)) throw new Error('指定端的插件快取沒有符合的版本');
+  if (!hasPlugin) {
+    hosts.add('claude');
+    hosts.add('codex');
+  }
+  if (disabled) return { hosts, status: 'disabled', skills: [] };
+  if (copies.size !== 1) return { hosts, status: copies.size ? 'ambiguous' : 'not-found', skills: [] };
   const skills = [...copies.values()][0].map(({ name, description, path }) =>
     ({ name, description, instructions: positiveLines(read(path)) }));
-  return { status: 'ready', skills };
+  return { hosts: withSkills, status: 'ready', skills };
 }
 
 const negative = /禁止|不要|不得|不可|不用|無需|不需|不應|不使用|不再|停用|移除|略過|避免|\b(?:not|never|avoid|disable[ds]?|don[’']t)\b/i;
@@ -81,7 +95,8 @@ const roles = new Map([
 
 /** 對照既有工作流的任務名稱，同一句需要同時指出領域、對象及動作。 */
 const duties = new Map([
-  ['bdd-skills:bdd-scenario-audit', [/\bBDD\b|Gherkin/i, /情境|場景|scenario/i, /審查|稽核|審核|複審|audit|review/i]],
+  ['bdd-skills:bdd-scenario-audit', [/(?<![\w-])(?:BDD|Gherkin)(?![\w-])/i,
+    /(?:情境|場景|scenarios?)\s*(?:審查|稽核|審核|複審|audit|review)(?!\s*(?:檔|文件|files?))|(?:審查|稽核|審核|複審|audit|review)\s*(?:(?:BDD|Gherkin)\s*)?(?:情境|場景|scenarios?)(?!版次|版本)/i]],
   ['bdd-skills:bdd-result-audit', [/\bBDD\b/i, /實測報告|測試結果|test results?/i, /審查|稽核|審核|複審|audit|review/i]],
   ['bdd-skills:bdd-issue-reply-audit', [/\bBDD\b/i, /工單註記|驗收回覆|issue reply/i, /審查|稽核|審核|複審|audit|review/i]],
 ]);
@@ -100,6 +115,7 @@ export function inferRefs(file, text, plugin, skills, renames = new Map()) {
   }
   const agent = /(^|[\\/])agents[\\/]/.test(file) ? agentName(text) || basename(file, '.md') : '';
   const lines = positiveLines(text).filter(line => !/^(name|tools|model):/.test(line));
+  const clauses = lines.flatMap(line => line.split(/[。！？；;]|\.\s+/));
   const body = lines.join('\n');
   const tasks = phrases(body);
   const owners = new Map();
@@ -108,7 +124,7 @@ export function inferRefs(file, text, plugin, skills, renames = new Map()) {
       if (tasks.has(phrase)) owners.set(phrase, owners.has(phrase) ? null : skill.name);
     }
   }
-  const delegated = /^[\w-]+$/.test(agent) && new RegExp('(?<![\\w-])' + agent + '(?![\\w-])');
+  const delegated = agent !== 'general-purpose' && /^[\w-]+$/.test(agent) && new RegExp('(?<![\\w-])' + agent + '(?![\\w-])');
   const unique = new Set(owners.values());
   for (const { name, instructions } of skills) {
     const token = new RegExp('(?<![\\w:.-])' + name + '(?![\\w-])');
@@ -121,7 +137,7 @@ export function inferRefs(file, text, plugin, skills, renames = new Map()) {
       matches.set(next, '新版技能指定子代理');
     } else if (token.test(body) && (name.includes('-') || body.includes('`' + name + '`') || body.includes('$' + name))) {
       matches.set(next, '技能簡稱');
-    } else if (duty && lines.some(line => duty.every(pattern => pattern.test(line)))) matches.set(next, '工作流任務');
+    } else if (duty && clauses.some(line => duty.every(pattern => pattern.test(line)))) matches.set(next, '工作流任務');
     else if (unique.has(name)) matches.set(next, '任務說明吻合');
   }
   return matches;

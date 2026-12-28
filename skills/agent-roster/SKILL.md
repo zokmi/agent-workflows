@@ -11,7 +11,11 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 ## 更新第三方插件引用
 
-第三方插件升級後，執行 `agent-roster update-refs --plugin demo --version 2.0.0`。檢查 JSON 的 `root`、`inference`、`skillCount` 和 `changes` 列出的理由，經同意後用相同參數加 `--apply`。重跑預覽應得到空的 `changes`。
+第三方插件升級後，執行 `agent-roster update-refs --plugin demo --version 2.0.0`。檢查 JSON 的 `root`、`agents`、`inference`、`skillCount` 和 `changes` 列出的理由，經同意後用相同參數加 `--apply`。重跑預覽應得到空的 `changes`。
+
+- 兩端版本不同或保留舊快取時，先核對實際啟用版本，再分別加 `--agent claude` 或 `--agent codex`。指定端找不到該版本會停止，`--no-auto` 仍檢查版本。未指定時依符合版本的快取選端。Claude 處理 `.claude` 和根目錄 `CLAUDE.md`，Codex 處理 `.codex`、`.agents` 和根目錄 `AGENTS.md`。跨端的 `--file` 或 `--expect` 會報錯。
+- 共用提示詞分端更新時，各自記錄帶有 `agent=claude` 或 `agent=codex` 的版本註解。共用本文仍會影響兩端，套用前請核對技能名稱與可用性。
+- 通用代理被某技能列為派工對象，不代表每次受派都要啟動該技能。BDD 情境審核以同句中的明確審核任務判斷。審核檔、情境版次及其他技能的命名空間不足以觸發。
 
 - 從家目錄（可用 `--home` 指定）的 `.claude` 及 `.codex` 讀取 `plugins/cache/<市場>/<插件>/<版本>/skills/*/SKILL.md`。快取只提供比對資料，請另確認已啟用該插件。若 `inference` 為 `not-found`（未找到技能）、`ambiguous`（不同來源內容衝突）或 `disabled`（指定 `--no-auto`），僅處理既有引用與明確指定的例外。
 - 預設根目錄為 Git 根或目前目錄。掃描根下的 `AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.codex/AGENTS.md`，以及 `prompts/`、`.claude/commands/` 和 `.claude`、`.codex`、`.github` 下的 `agents/`、`prompts/` 內各層 Markdown。個人層級請另用 `--project <家目錄>`。只處理既有檔案。

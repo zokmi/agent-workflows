@@ -20,12 +20,16 @@
 
 | 審查 | 觸發條件 |
 | --- | --- |
-| `code-review` | 開發變更，且在推送 feature／hotfix 或回報完成前核對交付候選 |
-| `security-review` | 資安相關、hotfix 或新功能分支 |
+| 一般程式碼審查（code-review） | 開發變更，且在推送 feature／hotfix 或回報完成前核對交付候選 |
+| 資安審查（security-review） | 資安相關、hotfix 或新功能分支 |
 | `iso27001-secure-code-review` | 新功能分支（含 `feature/*`、純數字或數字後接 `-`／`_` 的分支，例如 `6587-grid`） |
 | `bdd-skills:bdd-scenario-audit` | BDD 情境新增、修改、刪除、改名、整併，或影響規則／歸屬的模組文件變動；既有情境稽核也適用 |
 
 逐項修正或說明發現，針對修正範圍重跑受影響的審查。缺少必做審查及其等效能力時，列出缺項、候選版本與已完成的驗證，將審查標為待處理，暫緩首次提交及完成宣告。具備提交授權時，將已審變更整理成 1～2 個具意義的 commit。
+
+一般程式碼與資安審查是必審項目名稱。原生插件停用或缺少時，依 `agent-workflows:delivery-review` 分別核對本輪授權、獨立唯讀人選及審查證據。缺少合格人選或授權時維持待審。
+
+<!-- plugin-ref bdd-skills version=5.43.0 -->
 
 ## SQL migration 資料保留
 

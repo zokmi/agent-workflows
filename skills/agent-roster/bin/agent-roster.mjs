@@ -18,7 +18,7 @@ import { audit, discoverFiles, pluginSkillDocs } from '../lib/workflow-audit.mjs
 const usage = `用法：
   agent-roster update-refs --plugin <名稱> --version <新版> [--project <根目錄>] [--file <Markdown>…]
                            [--rename <舊技能=新技能>…] [--expect <Markdown=技能>…] [--apply]
-                           [--home <家目錄>] [--no-auto]
+                           [--agent claude|codex] [--home <家目錄>] [--no-auto]
                            依新版技能自動推斷引用，指定 --apply 才寫入
   agent-roster stamp <候選檔>              將內容雜湊寫入候選檔的管理標記
   agent-roster validate <候選檔…>          檢查名稱、佔位符、frontmatter 與蓋章狀態
