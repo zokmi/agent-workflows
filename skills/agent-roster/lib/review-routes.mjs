@@ -69,6 +69,12 @@ const requirements = new Map([
   ['readOnly','read-only-required'], ['qualified','qualification-required'],
 ]);
 
+/** 只認可宿主明列的純讀取工具，未知工具、命令列、委派和延遲工具均不得推定唯讀。 */
+const readTools = {
+  claude: new Set(['Read','Grep','Glob']),
+  codex: new Set(['read_file','list_dir','grep_files']),
+};
+
 /** 核對當輪實測。僅以明示的會話代號比對，絕不從歷史檔案推定現行會話。 */
 function reviewVerifier(agent,sessionId,checks,now) {
   const invalid = new Error('請核對審查實測及當輪會話代號');
@@ -79,7 +85,9 @@ function reviewVerifier(agent,sessionId,checks,now) {
     if (!row || !['claude','codex'].includes(row.agent) || !aliases.has(row.review) ||
         !validName(row.provider) || !validId(row.sessionId) ||
         !['passed','failed','blocked','disabled','unknown'].includes(row.outcome) ||
-        typeof row.checkedAt!=='string' || Object.keys(row).length!==6) throw invalid;
+        typeof row.checkedAt!=='string' || Object.keys(row).length!==(Object.hasOwn(row,'effectiveTools') ? 7 : 6) ||
+        (Object.hasOwn(row,'effectiveTools') && (!Array.isArray(row.effectiveTools) ||
+          !row.effectiveTools.every(tool=>typeof tool==='string' && tool.length>0)))) throw invalid;
     const time = Date.parse(row.checkedAt);
     if (!Number.isFinite(time) || new Date(time).toISOString()!==row.checkedAt.replace(/(?<=:\d\d)Z$/,'.000Z')) throw invalid;
     const id = [row.agent,row.review,row.provider].join('/');
@@ -88,7 +96,12 @@ function reviewVerifier(agent,sessionId,checks,now) {
     const reason = row.sessionId!==sessionId ? 'session-mismatch' :
       age<0 ? 'future' : age>=86400000 ? 'expired' :
       row.outcome==='unknown' ? 'unverified' : row.outcome;
-    results.set(id,reason);
+    const equivalent = auditorReviews.includes(row.review) &&
+      ![row.review,aliases.get(row.review)].includes(row.provider);
+    const tools = row.effectiveTools;
+    const readOnly = tools?.length && tools.every(tool=>readTools[row.agent].has(tool)) &&
+      tools.includes(row.agent==='claude'?'Read':'read_file');
+    results.set(id,reason==='passed' && equivalent && !readOnly ? 'read-only-required' : reason);
   }
   return (review,provider)=>results.get([agent,review,provider].join('/')) ?? 'unverified';
 }
@@ -135,7 +148,7 @@ export function reviewCoverage(claude,codex,reviewers=[]) {
       if (!plan) return {route:'pending',status:'no-session',missing:[]};
       const row = reviewers.find(item=>item.agent===agent && item.review===review);
       const missing = plan.route==='native' || (!row && !plan.candidate) ? [] :
-        [...requirements.keys()].filter(key=>row?.[key]!==true);
+        [...requirements.keys()].filter(key=>row?.[key]!==true || (key==='readOnly' && plan.reason==='read-only-required'));
       const status = plan.route==='pending' ? plan.reason : report.reviewChecksApplied ? 'verified' : 'planned';
       return {route:plan.route,status,missing};
     }

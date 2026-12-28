@@ -65,6 +65,10 @@ function main() {
     if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
     if (evidence || input.agent_id) continue;
     const branch = currentBranch(cwd) || '';
+    // Codex 不提供 Claude 編輯紀錄。功能分支必須先有可核對的候選證據。
+    if (input.codex && isFeatureBranch(branch)) {
+      return emitPreToolUse('deny','功能分支提交前請完成 delivery-review 並保存當前候選的審查紀錄。');
+    }
     const missing = missingReviews(branch, reviews);
     if (missing.length === 0) continue;
     return emitPreToolUse(

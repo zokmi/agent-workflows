@@ -30,7 +30,7 @@ test('兩端安裝副本共用核准清單，審查、會話和 Hook 證據分�
   const people=['claude','codex'].map(agent=>({agent,review:'code-review',provider:'team:reader',
     authorized:true,qualified:true,independent:true,readOnly:true}));
   const probes=people.map(({agent,provider,review})=>({agent,provider,review,checkedAt:new Date().toISOString(),
-    sessionId:agent==='claude'?'cc-new':'cx-old',outcome:'passed'}));
+    effectiveTools:agent==='claude'?['Read']:['read_file'],sessionId:agent==='claude'?'cc-new':'cx-old',outcome:'passed'}));
   const reviewers=put('reviewers',people);
   const checks=put('checks',probes);
   const hooks=put('hooks',[{agent:'codex',purpose:'push-review',cases:[

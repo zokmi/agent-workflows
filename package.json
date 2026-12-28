@@ -1,0 +1,11 @@
+{
+  "name": "agent-workflows",
+  "version": "1.0.0",
+  "description": "Agent Workflows 共用開發、審查與交付工具",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "bin": { "agent-workflows": "bin/agent-workflows.mjs" },
+  "files": ["bin/agent-workflows.mjs", "skills/"],
+  "scripts": { "test": "node --test tests/cli.test.mjs" }
+}
