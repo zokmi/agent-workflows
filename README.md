@@ -2,6 +2,43 @@
 
 Claude Code 和 Codex 共用的開發、審查與交付技能。需要 Git、Node.js 20 以上，以及要使用的 Agent CLI。
 
+## v1.0.0
+
+[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.0.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
+
+本版將 11 個工具整合為 `agent-workflows` 指令，保留原有技能入口。Codex 主插件新增四個 Hook 事件，交付審查也會核對審查代理的唯讀權限。
+
+## 安裝 CLI
+
+下載並解壓縮 v1.0.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
+
+```sh
+npm pack
+npm install -g ./agent-workflows-1.0.0.tgz
+agent-workflows --version
+agent-workflows --help
+```
+
+也可以直接執行 `node bin/agent-workflows.mjs --help`。安裝後切到要檢查的專案目錄，例如執行以下命令。
+
+```sh
+agent-workflows coding-style check --json
+agent-workflows workflow-config sync --dry-run
+agent-workflows agent-roster compare
+agent-workflows delivery-review origin/develop
+agent-workflows collect-packages ./src/App.csproj > packages.json
+```
+
+子指令後的參數、標準輸入輸出與結束碼沿用原工具。未知指令或無法啟動時回傳 2。寫入前請依對應技能核對預覽及授權。
+
+| 指令 | 使用指引 |
+| --- | --- |
+| `coding-style`、`workflow-config` | [命名規範](skills/coding-style/SKILL.md)、[共用規範](skills/workflow-config/SKILL.md) |
+| `agent-roster`、`custom-skills` | [代理盤點](skills/agent-roster/SKILL.md)、[自訂技能](skills/custom-skills/SKILL.md) |
+| `delivery-review`、`session-handoff` | [候選審查](skills/delivery-review/SKILL.md)、[跨會話交接](skills/session-handoff/SKILL.md) |
+| `worktree`、`ci-watch`、`release-check`、`cleanup-check` | [工作樹與發布檢查](skills/development-workflow/references/lifecycle.md) |
+| `collect-packages` | [套件盤點](skills/generating-third-party-package-report/SKILL.md)需 PATH 中的 Python 3，以隔離模式收集 JSON 證據。報告撰寫與審核仍依技能指引執行。 |
+
 ## 插件安裝
 
 只執行目標 Agent 的指令。已加入 `zokmi-workflows` 就略過第一行。若已有同名技能副本或連結，先[核對來源與備份](docs/migration.md)，避免重複載入。
@@ -41,7 +78,7 @@ codex plugin list --json
 ## Hook 啟用
 
 - **Claude Code** 可在可信任的專案另裝 [審查、風格與工作樹 Hook](docs/claude-hooks.md)。只安裝主插件不會啟用這三組 Hook。
-- **Codex** 使用包含 Hook 的版本時，先在 `/hooks` 核對來源、命令與信任狀態。v0.2.35 尚未包含本分支新增的四個事件。已登記不代表已觸發，請用隔離專案驗證放行與攔截。
+- **Codex** 請在 `/hooks` 核對 `PreToolUse`、`PostToolUse`、`SessionStart` 和 `UserPromptSubmit` 的來源、命令與信任狀態。已登記不代表已觸發，請用隔離專案驗證放行與攔截。
 
 ## 更新插件
 
