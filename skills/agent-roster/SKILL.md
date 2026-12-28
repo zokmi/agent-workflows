@@ -9,6 +9,16 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 使用者只要求健檢或修正工作流時，執行第 1、2、7 節；只要求產生子代理時，仍先執行第 1 節，再從第 3 節開始。
 
+## 更新第三方插件引用
+
+第三方插件升級後，執行 `agent-roster update-refs --plugin demo --version 2.0.0`。檢查 JSON 的 `root`、`inference`、`skillCount` 和 `changes` 列出的理由，經同意後用相同參數加 `--apply`。重跑預覽應得到空的 `changes`。
+
+- 從家目錄（可用 `--home` 指定）的 `.claude` 及 `.codex` 讀取 `plugins/cache/<市場>/<插件>/<版本>/skills/*/SKILL.md`。快取只提供比對資料，請另確認已啟用該插件。若 `inference` 為 `not-found`（未找到技能）、`ambiguous`（不同來源內容衝突）或 `disabled`（指定 `--no-auto`），僅處理既有引用與明確指定的例外。
+- 預設根目錄為 Git 根或目前目錄。掃描根下的 `AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.codex/AGENTS.md`，以及 `prompts/`、`.claude/commands/` 和 `.claude`、`.codex`、`.github` 下的 `agents/`、`prompts/` 內各層 Markdown。個人層級請另用 `--project <家目錄>`。只處理既有檔案。
+- `ready` 時自動比對新版技能點名的子代理、技能簡稱、內建 BDD 審核與 Superpowers 派工職責，以及與單一技能描述重合的連續六個漢字或三個英文詞。推斷會略過程式碼圍欄、HTML 註解和常見否定語句。這些文字規則可能漏掉同義改寫，或把相同措辭當成同一任務，套用前要核對預覽。
+- 可重複使用 `--file <路徑>`、`--rename 舊技能=新技能` 和 `--expect 路徑=新版技能`。路徑相對於根目錄。依文字辨識 `demo:技能`（含範例）與 `plugins/cache/市場/demo/版本/skills/技能`，更新快取路徑和改名，對具名引用以 HTML 註解記錄版本。缺少指定引用時追加使用指示。僅有簡稱的引用需人工確認。
+- 遇到已修改的受管子代理或必須改動的 workflow-config 受管區塊，先處理衝突再重跑。寫入前整批檢查，逐檔替換。若途中遇到磁碟錯誤，已寫入的檔案不會自動回復。
+
 ## 1. 偵測與健檢
 
 全程唯讀。

@@ -55,6 +55,7 @@ jobs:
           skills/agent-roster/test/marker.test.mjs
           skills/agent-roster/test/paths.test.mjs
           skills/agent-roster/test/templates.test.mjs
+          skills/agent-roster/test/update-refs.test.mjs
           skills/agent-roster/test/workflow-audit.test.mjs
           tests/vendor-core.test.mjs
           tests/plugin-layout.test.mjs
