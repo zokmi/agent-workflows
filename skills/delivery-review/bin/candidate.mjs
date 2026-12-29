@@ -1,6 +1,7 @@
 import { auditorReviews } from '../../agent-roster/lib/review-routes.mjs';
 import { reviewPlan } from './capabilities.mjs';
 import { options, record, snapshot, verified } from './evidence.mjs';
+import { processDelivery } from './reuse.mjs';
 
 try {
   const [base, ...args] = process.argv.slice(2);
@@ -16,9 +17,17 @@ try {
   const allowed = new Map();
   let verify = false;
   let proofs;
+  let capture = false;
+  let preview = false;
+  let baseline, reuse, proofFiles;
   while (args.length) {
     const arg = args.shift();
-    if (arg === '--expect' && !expected) {
+    if (arg === '--capture' && !capture) capture = true;
+    else if (arg === '--check-equivalence' && !preview) preview = true;
+    else if (arg === '--baseline' && !baseline) baseline = args.shift() ?? '';
+    else if (arg === '--reuse' && !reuse) reuse = args.shift() ?? '';
+    else if (arg === '--proof-files' && !proofFiles) proofFiles = args.shift() ?? '';
+    else if (arg === '--expect' && !expected) {
       expected = args.shift();
       if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error('指紋錯誤');
     } else if (arg === '--capabilities' && !capabilities) {
@@ -59,14 +68,37 @@ try {
   if (!!reviewChecks!==!!sessionId) throw new Error('請一併指定審查實測及會話代號');
   if ((agent || reviewers || checks || reviewChecks) && !(agent && (reviewers || checks || reviewChecks) && session)) throw new Error('請指定端別、健檢資料與會話清單');
   if ((session && capabilities) || (allowed.size && !session)) throw new Error('須單獨使用會話清單');
-  if ((session || capabilities) && (proofs || verify)) throw new Error('能力規劃與證據操作須分開');
+  const writing = !!(baseline || reuse);
+  for (const hash of [baseline, reuse]) {
+    if (hash !== undefined && !/^[a-f0-9]{64}$/.test(hash)) throw new Error('指紋錯誤');
+  }
+  if ([capture, preview, verify, reuse, proofs].filter(Boolean).length > 1 ||
+      (baseline && !proofs) || (proofFiles !== undefined && !writing) ||
+      (writing && (!expected || !proofFiles || !session || !agent || !reviewChecks || session === '-')) ||
+      ((session || capabilities) && (capture || preview || verify || (proofs && !baseline)))) {
+    throw new Error('操作或證據參數錯誤');
+  }
   const result = snapshot(base, flags);
-  if (capabilities || session) result.plan = reviewPlan(result.reviews, capabilities, session, allowed, {agent,reviewers,checks,reviewChecks,sessionId});
-  if ((expected && result.fingerprint !== expected) || (verify && !verified(process.cwd(), result))) {
+  const auth = { agent, reviewers, checks, reviewChecks, sessionId, proofFiles, session, allowed };
+  let output = result;
+  if (!writing && (capabilities || session)) result.plan = reviewPlan(result.reviews, capabilities, session, allowed, auth);
+  if (expected && result.fingerprint !== expected) {
     process.exitCode = 1;
+  } else if (verify) {
+    const evidence = verified(process.cwd(), result, { base, flags });
+    if (evidence) output = evidence;
+    if (!evidence || evidence.commitReady === false) process.exitCode = 1;
+  } else if (capture || preview || writing) {
+    output = processDelivery(base, flags, result, { baseline, proofs, reuse, preview, auth });
+    if (preview && !output.equivalent) process.exitCode = 1;
   } else if (proofs) record(base, flags, result, proofs);
-  console.log(JSON.stringify(result, null, 2));
-} catch {
-  console.error('無法固定候選或記錄證據。請檢查參數、能力清單、證據清單、Git 分支、基準、衝突、檔案權限與差異大小。');
-  process.exitCode = 2;
+  console.log(JSON.stringify(output, null, 2));
+} catch (error) {
+  if (error.reason) {
+    console.log(JSON.stringify({ status: 'rejected', reasons: [error.reason] }));
+    process.exitCode = 1;
+  } else {
+    console.error('無法固定候選或記錄證據。請檢查參數、能力清單、證據清單、Git 分支、基準、衝突、檔案權限與差異大小。');
+    process.exitCode = 2;
+  }
 }

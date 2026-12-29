@@ -73,7 +73,8 @@ function main() {
     if (push.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的推送審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(push.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
-    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
+    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對。完整提交先用 --check-equivalence，符合條件才可 --reuse 並重新 --verify。');
+    if (evidence && evidence.pushReady === false) return emitPreToolUse('deny', '目前 HEAD 未包含完整已審交付樹。');
     if (evidence && !pushesReviewedHead(command, evidence,input.tool_name)) {
       return emitPreToolUse('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
     }

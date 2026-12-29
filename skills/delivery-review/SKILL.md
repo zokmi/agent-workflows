@@ -32,11 +32,11 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一
 
 兩端都依 [Git 推送檢查](../development-workflow/references/git-push.md) 核對 `branchPolicy`。issue 為字串或 null，feature、hotfix 僅描述分支名稱，實際必審項目看合併風險旗標後的 reviews。無明確單號或與預定訊息不符時先確認。分支推斷不授權提交。
 
-首次固定依[等價核對規則](references/equivalence.md)保存基準。唯讀、無寫入授權或無證據區時只在對話回報去敏候選與清單摘要，日後無法重建就重審。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
+要沿用時先依[操作指引](references/reuse.md)執行 `--capture`，候選變更後先 `--check-equivalence`，核准後才 `--reuse`。首次固定依[等價核對規則](references/equivalence.md)保存基準。唯讀、無寫入授權或無證據區時只在對話回報去敏候選與清單摘要，日後無法重建就重審。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
 
 ### 規劃原生與等效審查
 
-Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `candidate.mjs origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導 `/` 或 `$`。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代實際審查及證據，禁止混用 --session、--capabilities 或證據操作。
+Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `candidate.mjs origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導 `/` 或 `$`。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代審查。僅新版記錄與沿用可併用嚴格會話核對。
 
 
 若本輪提供其他獨立代理，先核對唯讀工具範圍、未參與實作、適用審查及專案授權，再用 `--session` 搭配 `--allow-reviewer code-review team:independent` 指定清單中的確切名稱（範例需換成本輪人選）。資安審查另行核准並指定 `security-review`。兩種簡式參數僅限這兩項，同項不得重複指定。保留原生優先，禁止把其他審查技能改名當替代者。工具不驗證代理身分或實際權限，授權依據與審查報告須另存。
@@ -108,9 +108,9 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <候選
 node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --verify
 ```
 
-`--record` 放最後，逐項列出 reviews 的完整名稱與 64 位小寫十六進位雜湊。禁止傳入報告內文或機密。只接受與 `--expect` 相符的候選。成功後原子替換該工作樹 Git 私有目錄內的 `delivery-review.json`，只保存目標 ref、旗標、候選指紋及各項雜湊。寫入失敗保留前次紀錄。核對前先重讀報告驗證結論與雜湊，確認範圍仍完整。工具只比對候選與紀錄格式，無法證明報告真實性或代替授權。
+`--record` 放最後，逐項列出 reviews 的完整名稱與 64 位小寫十六進位雜湊。禁止傳入報告內文或機密。只接受與 `--expect` 相符的候選。成功後原子替換該工作樹 Git 私有目錄內的 `delivery-review.json`，新版另存交付基準與沿用摘要。寫入失敗保留前次紀錄。核對前先重讀報告驗證結論與雜湊，確認範圍仍完整。工具無法證明報告真實性或代替授權。
 
-`--verify` 找不到有效紀錄時回傳非零。Codex 在提交與推送前執行此命令。Claude Code 選裝 review-gate-hooks 時，若有紀錄會自動核對，有效才通過該道審查。無紀錄時仍走原對話檢查。暫存、提交、切換分支或合併目標前進都可能使紀錄失效，依第 4 節重新核對或重審，附新舊版本對照後再記錄。僅使用單獨命令操作目前分支，另行確認索引及遠端 refspec 與核准範圍相符。
+Codex 提交與推送前執行 `--verify`，非零即停。新版提交前須確認 commitReady 為 true，推送前須確認 pushReady 為 true。--verify 不自動沿用。Claude Hook 核對既有紀錄，無紀錄仍走對話檢查。僅以單獨命令操作目前分支，另核對索引與遠端 refspec。
 
 ## 執行方式核對
 
