@@ -18,7 +18,7 @@ import { audit, discoverFiles, pluginSkillDocs } from '../lib/workflow-audit.mjs
 const usage = `用法：
   agent-roster update-refs [--agent claude|codex] [--project <根目錄>] [--home <家目錄>]
                            [--codex-plugins <JSON 或 ->] [--file <Markdown>…] [--no-auto] [--apply]
-                           批次偵測已啟用插件與版本，預覽家目錄及專案的引用變更
+                           批次偵測已啟用插件與版本，檢查子代理、提示詞、自訂技能及參考文件的失效引用
   agent-roster update-refs --plugin <名稱> --version <新版> [--project <根目錄>] [--file <Markdown>…]
                            [--rename <舊技能=新技能>…] [--expect <Markdown=技能>…] [--apply]
                            [--agent claude|codex] [--home <家目錄>] [--no-auto]
