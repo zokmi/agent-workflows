@@ -168,7 +168,7 @@ test('實際 SDK 在快照還原並辨識 IDE0007 診斷',async t=>{
   assert.equal(existsSync(join(root,'obj')),false);
 });
 
-test('缺 Git、工具逾時或特殊索引項目均可放行，已知漂移仍可拒絕',async t=>{
+test('缺 Git 放行，工具逾時詢問，已知漂移仍可拒絕',async t=>{
   const {root,git}=setup(t);
   const {runCommitGate}=await import('../hooks/commit-gate.mjs');
   const {runTool}=await import('../vendor/core/runner.mjs');
@@ -191,9 +191,19 @@ test('缺 Git、工具逾時或特殊索引項目均可放行，已知漂移仍�
     return {...missing,outcome:'timeout'};
   };
   const main=await runCommitGate({...event,agent_type:'worker'},{run,userFile:null});
-  assert.equal(main.stdout,undefined);
+  assert.equal(main.stdout?.hookSpecificOutput.permissionDecision,'ask');
   assert.match(main.stderr.join('\n'),/逾時/);
   assert.equal(calls,1);
+  const oid=spawnSync('git',['rev-parse',':Sample.cs'],{cwd:root,encoding:'utf8'}).stdout.trim();
+  /** 只有輕量檢查的單檔讀取逾時，快照批次讀取與 format 仍成功。 @type {typeof runTool} */
+  const readTimeout=(exe,args,opts)=>{
+    if(exe==='dotnet') return {...missing,outcome:'exited',exitCode:0};
+    if(args.includes('--batch') && opts?.input?.toString().trim()===oid) return {...missing,outcome:'timeout'};
+    return runTool(exe,args,opts);
+  };
+  const partial=await runCommitGate(event,{run:readTimeout,userFile:null});
+  assert.equal(partial.stdout?.hookSpecificOutput.permissionDecision,'ask');
+  assert.match(partial.stdout?.hookSpecificOutput.permissionDecisionReason??'',/未驗：Sample.cs/);
   const child=await runCommitGate({...event,agent_id:'worker'},{run,userFile:null});
   assert.equal(child.stdout,undefined);
   assert.equal(calls,1);
@@ -408,3 +418,142 @@ test('主 checkout 以 git -C 提交另一已登記工作樹時檢查該工作�
   assert.equal(target.permissionDecision,'deny');
   assert.match(target.permissionDecisionReason,/\.editorconfig/);
 });
+
+for (const tool_name of ['Bash','PowerShell']) {
+  for (const scenario of ['多群組累計超時','restore 卡住','已有 error 後超時','快照超時']) {
+    test(tool_name+' '+scenario,async t=>{
+      const {root,git}=setup(t);
+      const {runCommitGate}=await import('../hooks/commit-gate.mjs');
+      const {runTool}=await import('../vendor/core/runner.mjs');
+      const paths=[];
+      for (const dir of ['a','b','c']) {
+        mkdirSync(join(root,dir));
+        writeFileSync(join(root,dir,'Demo.csproj'),'<Project />');
+        writeFileSync(join(root,dir,'Demo.cs'),'public class Demo {}');
+        paths.push(dir+'/Demo.csproj',dir+'/Demo.cs');
+      }
+      await project(root,git,paths);
+      let elapsed=0;
+      const calls=[];
+      const error=scenario.includes('error');
+      const restore=scenario.startsWith('restore');
+      const snapshot=scenario.startsWith('快照');
+      /** 模擬各組耗時，保留真實 Git 索引及快照。 @type {typeof runTool} */
+      const run=(exe,args,opts)=>{
+        if(exe==='git'){
+          const result=runTool(exe,args,opts);
+          if(snapshot && args.includes('--batch-check')) elapsed=151000;
+          return result;
+        }
+        calls.push([args[0],opts?.timeoutMs]);
+        const ok={outcome:/** @type {const} */('exited'),exitCode:0,stdout:Buffer.alloc(0),stderr:Buffer.alloc(0)};
+        if(calls.length===1){
+          elapsed+=90000;
+          if(error) writeFileSync(join(args.at(-1),'format-report.json'),JSON.stringify([{FilePath:'Demo.cs',FileChanges:[{DiagnosticId:'IDE1006',Severity:'Error'}]}]));
+          return {...ok,exitCode:restore?4:error?2:0};
+        }
+        elapsed+=opts?.timeoutMs??0;
+        return {...ok,outcome:'timeout',exitCode:null};
+      };
+      const result=await runCommitGate({hook_event_name:'PreToolUse',tool_name,cwd:root,tool_input:{command:'git commit'}},{run,userFile:null,now:()=>elapsed});
+      const decision=result.stdout?.hookSpecificOutput;
+      assert.equal(decision?.permissionDecision,error?'deny':'ask');
+      const reason=decision?.permissionDecisionReason??'';
+      assert.match(reason,/逾時/);
+      assert.match(reason,/dotnet format style/);
+      assert.match(reason,/b\/Demo.cs/);
+      assert.match(reason,/c\/Demo.cs/);
+      if(error) assert.match(reason,/IDE1006/);
+      if(restore || snapshot) assert.match(reason,/a\/Demo.cs/);
+      else if(!error) assert.doesNotMatch(reason,/a\/Demo.cs/);
+      assert.deepEqual(calls,snapshot?[]:restore?[['format',120000],['restore',30000],['format',30000]]:[['format',120000],['format',60000]]);
+      for(const dir of ['a','b','c']) for(const name of ['obj','bin']) assert.equal(existsSync(join(root,dir,name)),false);
+    });
+  }
+}
+
+test('ESLint 已確認錯誤，.NET 逾時仍拒絕，套件只從共用目錄備援讀取',async t=>{
+  const {root,git}=setup(t);
+  const {runCommitGate}=await import('../hooks/commit-gate.mjs');
+  const {runTool}=await import('../vendor/core/runner.mjs');
+  const pkg=join(root,'node_modules/eslint');
+  mkdirSync(pkg,{recursive:true});
+  writeFileSync(join(pkg,'package.json'),'{"bin":"bin.cjs"}');
+  writeFileSync(join(pkg,'bin.cjs'),'');
+  writeFileSync(join(root,'eslint.config.cjs'),'module.exports=[];');
+  writeFileSync(join(root,'app.js'),'debugger;');
+  writeFileSync(join(root,'Demo.csproj'),'<Project />');
+  writeFileSync(join(root,'Demo.cs'),'public class Demo {}');
+  await project(root,git,['Demo.csproj','Demo.cs','app.js','eslint.config.cjs']);
+  const cache=mkdtempSync(join(tmpdir(),'gate-cache-'));
+  const previous=process.env.NUGET_PACKAGES;
+  t.after(()=>{
+    if(previous===undefined) delete process.env.NUGET_PACKAGES;
+    else process.env.NUGET_PACKAGES=previous;
+    rmSync(cache,{recursive:true,force:true});
+  });
+  process.env.NUGET_PACKAGES=cache;
+  let sdk,elapsed=0;
+  /** 以 ESLint 報告及 SDK 逾時驗證跨工具決策。 @type {typeof runTool} */
+  const run=(exe,args,opts)=>{
+    if(exe==='git') return runTool(exe,args,opts);
+    if(exe==='dotnet'){
+      sdk=opts;
+      return {outcome:'timeout',exitCode:null,stdout:Buffer.alloc(0),stderr:Buffer.alloc(0)};
+    }
+    elapsed+=30000;
+    const report=args.slice(args.indexOf('--')+1).map(filePath=>({filePath,messages:filePath.endsWith('app.js')?[{severity:2,ruleId:'no-debugger'}]:[]}));
+    return {outcome:'exited',exitCode:1,stdout:Buffer.from(JSON.stringify(report)),stderr:Buffer.alloc(0)};
+  };
+  const result=await runCommitGate({hook_event_name:'PreToolUse',tool_name:'Bash',cwd:root,tool_input:{command:'git commit'}},{run,userFile:null,now:()=>elapsed});
+  const decision=result.stdout?.hookSpecificOutput;
+  assert.equal(decision?.permissionDecision,'deny');
+  assert.match(decision.permissionDecisionReason,/no-debugger/);
+  assert.match(decision.permissionDecisionReason,/未驗：Demo.cs/);
+  assert.doesNotMatch(decision.permissionDecisionReason,/未驗：app.js/);
+  assert.equal(sdk.env.NUGET_FALLBACK_PACKAGES.split(';').at(-1),cache);
+  assert.equal(sdk.env.NUGET_PACKAGES,join(sdk.env.DOTNET_CLI_HOME,'packages'));
+  assert.notEqual(sdk.env.NUGET_PACKAGES,cache);
+  assert.equal(existsSync(sdk.cwd),false);
+});
+
+for(const tool_name of ['Bash','PowerShell']){
+  test(tool_name+' 暫存方案逾時詢問，退回逐專案仍共用期限且已知錯誤優先',async t=>{
+    const {root,git}=setup(t);
+    const {runCommitGate}=await import('../hooks/commit-gate.mjs');
+    const {runTool}=await import('../vendor/core/runner.mjs');
+    const paths=[];
+    for(const dir of ['a','b']){
+      mkdirSync(join(root,dir));
+      writeFileSync(join(root,dir,'App.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');
+      writeFileSync(join(root,dir,'App.cs'),'public class App {}');
+      paths.push(dir+'/App.csproj',dir+'/App.cs');
+    }
+    await project(root,git,paths);
+    for(const fallback of [false,true]){
+      const calls=[];
+      let elapsed=0;
+      /** 只模擬 SDK 回應及耗時，其餘沿用實際快照。 @type {typeof runTool} */
+      const run=(exe,args,opts)=>{
+        if(exe==='git')return runTool(exe,args,opts);
+        calls.push([args[2].endsWith('.sln'),opts?.timeoutMs]);
+        const ok={outcome:/** @type {const} */('exited'),exitCode:0,stdout:Buffer.alloc(0),stderr:Buffer.alloc(0)};
+        if(fallback && calls.length===1){elapsed+=80000;return {...ok,exitCode:1};}
+        if(fallback && calls.length===2){
+          elapsed+=60000;
+          writeFileSync(join(args.at(-1),'format-report.json'),JSON.stringify([{FilePath:'App.cs',FileChanges:[{DiagnosticId:'IDE0007',Severity:'Error'}]}]));
+          return {...ok,exitCode:2};
+        }
+        elapsed+=opts?.timeoutMs??0;
+        return {...ok,outcome:'timeout',exitCode:null};
+      };
+      const result=await runCommitGate({hook_event_name:'PreToolUse',tool_name,cwd:root,tool_input:{command:'git commit'}},{userFile:null,now:()=>elapsed,run});
+      const decision=result.stdout?.hookSpecificOutput;
+      assert.deepEqual(calls,fallback?[[true,120000],[false,70000],[false,10000]]:[[true,120000]]);
+      assert.equal(decision?.permissionDecision,fallback?'deny':'ask');
+      assert.match(decision?.permissionDecisionReason??'',/未驗：b\/App.cs/);
+      if(fallback) assert.match(decision?.permissionDecisionReason??'',/IDE0007/);
+      else assert.match(decision?.permissionDecisionReason??'',/未驗：a\/App.cs/);
+    }
+  });
+}

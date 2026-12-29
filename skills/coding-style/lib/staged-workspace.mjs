@@ -19,9 +19,10 @@ function destination(base,file) {
 
 /**
  * 核對安裝樹的套件連結。工作區套件指回可變的原始碼時，僅略過 ESLint。
+ * @param {()=>void} [checkpoint] 核對整體時限。
  * @param {string} installed 已解析的 node_modules。
  */
-function checkInstalledPackages(installed) {
+function checkInstalledPackages(installed,checkpoint) {
   const seen=new Set();
   /** 巡覽套件、scope 與套件內的相依目錄。 @param {string} dir */
   function visit(dir) {
@@ -31,6 +32,7 @@ function checkInstalledPackages(installed) {
     if (seen.has(actual)) return;
     seen.add(actual);
     for(const entry of readdirSync(actual,{withFileTypes:true})) {
+      checkpoint?.();
       if (entry.name.startsWith('.') && entry.name!=='.pnpm') continue;
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
       const path=join(actual,entry.name);
@@ -43,8 +45,8 @@ function checkInstalledPackages(installed) {
   visit(installed);
 }
 
-/** 僅連結受測檔案上層專案安裝的 node_modules，避免投影其他工作檔。 @param {string} root @param {string} temp @param {string[]} files */
-function linkPackages(root,temp,files) {
+/** 僅連結受測檔案上層專案安裝的 node_modules，避免投影其他工作檔。 @param {string} root @param {string} temp @param {string[]} files @param {()=>void} [checkpoint] 核對整體時限。 */
+function linkPackages(root,temp,files,checkpoint) {
   const dirs=new Set(files.flatMap(file=>[...parents(root,destination(root,file))]));
   const checked=new Set();
   for(const directory of dirs) {
@@ -54,7 +56,7 @@ function linkPackages(root,temp,files) {
     if (!lstatSync(installed,{throwIfNoEntry:false})) continue;
     const actual=realpathSync.native(installed);
     if (basename(actual).toLowerCase()!=='node_modules' || !statSync(actual).isDirectory()) throw new Error('無法確認工具相依目錄。');
-    if (!checked.has(actual)) {checkInstalledPackages(actual);checked.add(actual);}
+    if (!checked.has(actual)) {checkInstalledPackages(actual,checkpoint);checked.add(actual);}
     const link=join(temp,relative(root,directory),'node_modules');
     if (lstatSync(link,{throwIfNoEntry:false})) continue;
     if (!isWithin(temp,realpathSync.native(dirname(link)))) throw new Error('工具連結位置越出快照。');
@@ -66,11 +68,11 @@ function linkPackages(root,temp,files) {
 /**
  * 從索引 blob 建立暫存專案，先寫入一般檔，再驗證與建立內部連結。
  * @template T
- * @param {{staged:import('./git.mjs').StagedSnapshot,root:string,neededTools:{eslint:string[],dotnet:string[]}}} options
+ * @param {{staged:import('./git.mjs').StagedSnapshot,root:string,neededTools:{eslint:string[],dotnet:string[]},checkpoint?:()=>void}} options
  * @param {(workspace:string,availability:{eslint:boolean,notices:string[],omissions:Map<string,string>})=>T} callback 同步執行外部檢查。
  * @returns {T}
  */
-export function withStagedWorkspace({staged,root,neededTools},callback) {
+export function withStagedWorkspace({staged,root,neededTools,checkpoint},callback) {
   const temp=mkdtempSync(join(realpathSync.native(tmpdir()), 'coding-style-staged-'));
   try {
     /** @type {Map<string,string>} */
@@ -81,6 +83,7 @@ export function withStagedWorkspace({staged,root,neededTools},callback) {
     /** @type {Map<string,string>} 快照相對路徑及省略的 Git 模式。 */
     const omissions=new Map();
     for (const [file,entry] of staged.entries) {
+      checkpoint?.();
       destination(temp,file);
       if (!['100644','100755','120000'].includes(entry.mode)) {
         omissions.set(file,entry.mode);
@@ -100,6 +103,7 @@ export function withStagedWorkspace({staged,root,neededTools},callback) {
       } finally {closeSync(fd);}
     }
     for (const [file,data] of staged.readMany(files,materialize)) {
+      checkpoint?.();
       const target=destination(temp,file);
       mkdirSync(dirname(target),{recursive:true});
       const mode=staged.entries.get(file)?.mode;
@@ -117,6 +121,7 @@ export function withStagedWorkspace({staged,root,neededTools},callback) {
     while (links.size) {
       const before=links.size;
       for(const [target,to] of links) {
+        checkpoint?.();
         if (!lstatSync(to,{throwIfNoEntry:false})) continue;
         try {
           if (!isWithin(temp,realpathSync.native(to))) throw new Error();
@@ -133,11 +138,12 @@ export function withStagedWorkspace({staged,root,neededTools},callback) {
       }
     }
     let eslint=true;
-    try {linkPackages(root,temp,neededTools.eslint);} catch (error) {
+    try {linkPackages(root,temp,neededTools.eslint,checkpoint);} catch (error) {
       eslint=false;
       notices.push(error instanceof Error && error.message==='工作區套件連結無法投影到索引。'
         ? '工作區套件連結無法投影到索引，ESLint 未驗。' : '無法連結索引快照需要的套件，ESLint 未驗。');
     }
+    checkpoint?.();
     return callback(temp,{eslint,notices,omissions});
   } finally {
     rmSync(temp,{recursive:true,force:true});

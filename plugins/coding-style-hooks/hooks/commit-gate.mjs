@@ -1,5 +1,5 @@
 // @ts-check
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { display, hookLines } from '../vendor/core/reporter.mjs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -13,10 +13,21 @@ function object(value) {
   return value && typeof value==='object' && !Array.isArray(value) ? /** @type {Record<string,unknown>} */(value) : {};
 }
 
+/** 只把既有的全域套件目錄當作備援來源，避免還原寫回共用快取。 */
+function fallbackPackages() {
+  const cache=process.env.NUGET_PACKAGES || join(homedir(),'.nuget','packages');
+  const existing=process.env.NUGET_FALLBACK_PACKAGES;
+  if (!isAbsolute(cache) || cache.includes(';')) return existing;
+  try {
+    if (!statSync(cache).isDirectory()) return existing;
+  } catch { return existing; }
+  return [existing,cache].filter(Boolean).join(';');
+}
+
 /**
  * 依工具語法辨識提交並檢查凍結索引，將已確認的違規與工具未驗訊息分開。
  * @param {unknown} input
- * @param {{run?:Run,launchDir?:string,defaultFile?:string,userFile?:string|null}} [options]
+ * @param {{run?:Run,now?:()=>number,launchDir?:string,defaultFile?:string,userFile?:string|null}} [options]
  * @returns {Promise<HookResult>}
  */
 export async function runCommitGate(input,options={}) {
@@ -25,6 +36,24 @@ export async function runCommitGate(input,options={}) {
   const result={stderr:[]};
   if(event.hook_event_name!=='PreToolUse' || (event.tool_name!=='Bash' && event.tool_name!=='PowerShell') || typeof event.cwd!=='string' ||
       !isAbsolute(event.cwd) || event.cwd.includes('\0') || typeof command!=='string') return result;
+  // 宿主 180 秒，保留 30 秒供快照清理及輸出。
+  const now=options.now??(()=>performance.now());
+  const deadline=now()+150000;
+  let timedOut=false;
+  /** @type {Set<string>} 尚未由工具完成檢查的索引路徑。 */
+  const pending=new Set();
+  /** 記下單次或累計逾時，避免外層例外處理遺失決策。 */
+  function onTimeout() { timedOut=true; }
+  /** 不足一毫秒時不可傳入 spawnSync 的無限期 timeout=0。 */
+  function expired() {
+    if (deadline-now()>=1) return false;
+    onTimeout();
+    return true;
+  }
+  /** 在快照的檔案操作之間中止並進入清理。 */
+  function checkpoint() {
+    if (expired()) throw new Error('提交檢查逾時。');
+  }
   let operation='判定提交指令';
   try {
     const {parseCommit}=await import('../vendor/core/commit-command.mjs');
@@ -39,7 +68,13 @@ export async function runCommitGate(input,options={}) {
     const {runTool}=await import('../vendor/core/runner.mjs');
     /** @type {Run} */
     const run=(exe,args,opts)=>{
-      const response=(options.run??runTool)(exe,args,exe==='git'?{timeoutMs:10000,...opts}:opts);
+      const timeoutMs=Math.min(opts?.timeoutMs??(exe==='git'?10000:60000),Math.floor(deadline-now()));
+      if (timeoutMs<=0) {
+        onTimeout();
+        return {outcome:'timeout',exitCode:null,stdout:Buffer.alloc(0),stderr:Buffer.alloc(0)};
+      }
+      const response=(options.run??runTool)(exe,args,{...opts,timeoutMs});
+      if (response.outcome==='timeout') onTimeout();
       if (exe==='git' && response.outcome==='missing') result.stderr.push('缺少 Git，未執行提交檢查。');
       return response;
     };
@@ -59,11 +94,13 @@ export async function runCommitGate(input,options={}) {
       result.stdout={hookSpecificOutput:{hookEventName:'PreToolUse',additionalContext:'此提交形式無法確認索引內容。本次放行，請分開暫存，再執行 git commit。'}};
       return result;
     }
+    for(const path of staged.paths) if (/\.(?:cs|[cm]?[jt]sx?|html)$/i.test(path)) pending.add(path);
     operation='讀取索引規範';
     const {loadConfig}=await import('../vendor/core/config-loader.mjs');
     const userFile=options.userFile===undefined ? process.env.CODING_STYLE_USER_FILE || join(homedir(),'.config','agent-workflows','coding-style.md') : options.userFile;
     /** 從凍結索引讀取一般檔案，特殊項目不能視為缺檔。 @param {string} path */
     function read(path) {
+      checkpoint();
       const bytes=staged.read(path);
       if (bytes===null && staged.entries.has(path)) throw new Error('無法讀取索引項目。');
       return bytes;
@@ -86,7 +123,11 @@ export async function runCommitGate(input,options={}) {
       }
     } catch {result.stderr.push('索引產物比對未完成。');}
     const eslint=[],dotnet=[];
+    /** @type {Set<string>} format 成功也不能補足輕量檢查缺漏。 */
+    const unread=new Set();
     for (const path of staged.paths) {
+      if(expired()) break;
+      pending.delete(path);
       const cs=/\.cs$/i.test(path);
       if (cs && Object.hasOwn(event,'agent_id') || (!cs && !/\.(?:[cm]?[jt]sx?|html)$/i.test(path)) ||
           isExcluded(path,cs?'csharp':'typescript',config) || /(?:^|\/)eslint\.naming\.generated\.js$/.test(path)) continue;
@@ -94,11 +135,12 @@ export async function runCommitGate(input,options={}) {
         result.stderr.push('索引中的特殊原始檔未檢查。');
         continue;
       }
+      pending.add(path);
       if (cs) {
         try {
           const bytes=read(path);
           if(bytes) report.diagnostics.push(...checkNaming({path,text:bytes.toString('utf8'),config}));
-        } catch {result.stderr.push(display(path)+'：輕量命名檢查無法讀取索引內容。');}
+        } catch {unread.add(path);result.stderr.push(display(path)+'：輕量命名檢查無法讀取索引內容。');}
         dotnet.push(path);
       } else eslint.push(path);
     }
@@ -112,24 +154,30 @@ export async function runCommitGate(input,options={}) {
       result.stderr.push('索引缺少 .NET 專案或方案，未執行 dotnet format。');
       dotnet.length=0;
     }
-    if(eslint.length || dotnet.length) {
+    if((eslint.length || dotnet.length) && !expired()) {
       try {
-        withStagedWorkspace({staged,root,neededTools:{eslint,dotnet}},(workspace,availability)=>{
+        withStagedWorkspace({staged,root,checkpoint,neededTools:{eslint,dotnet}},(workspace,availability)=>{
           result.stderr.push(...hookLines(availability.notices));
           /** 立即保留各工具已確認的結果。 @param {import('../vendor/core/reporter.mjs').CheckResult} check */
           function record(check) {
+            for(const path of check.files) if(!unread.has(path)) pending.delete(path);
             report.diagnostics.push(...check.diagnostics);
             result.stderr.push(...hookLines(check.notices));
           }
-          if(eslint.length && availability.eslint) {
-            try {record(lintEslint({root:workspace,files:eslint,run,omissions:availability.omissions}));}
+          if(eslint.length && availability.eslint && !expired()) {
+            try {record(lintEslint({root:workspace,files:eslint,run,expired,omissions:availability.omissions}));}
             catch {result.stderr.push('ESLint 未完成索引檢查。');}
           }
-          if(dotnet.length) try {
+          if(dotnet.length && !expired()) try {
             const home=mkdtempSync(join(workspace,'.style-dotnet-'));
-            /** 將 SDK 首次啟動與套件快取限制在本次快照。 @type {Run} */
-            const isolatedRun=(exe,args,opts)=>run(exe,args,{...opts,env:{...opts?.env,DOTNET_CLI_HOME:home,NUGET_PACKAGES:join(home,'packages'),NUGET_HTTP_CACHE_PATH:join(home,'http'),DOTNET_CLI_TELEMETRY_OPTOUT:'1',DOTNET_NOLOGO:'1'}});
-            const options={root:workspace,files:dotnet,run:isolatedRun,allowRestore:true,omissions:availability.omissions};
+            const fallback=fallbackPackages();
+            /** SDK、HTTP 快取與新套件寫入快照。 @type {Run} */
+            const isolatedRun=(exe,args,opts)=>run(exe,args,{...opts,env:{
+              ...opts?.env,DOTNET_CLI_HOME:home,NUGET_FALLBACK_PACKAGES:fallback,
+              NUGET_PACKAGES:join(home,'packages'),NUGET_HTTP_CACHE_PATH:join(home,'http'),
+              DOTNET_CLI_TELEMETRY_OPTOUT:'1',DOTNET_NOLOGO:'1'
+            }});
+            const options={root:workspace,files:dotnet,run:isolatedRun,expired,now,onTimeout,allowRestore:true,combineProjects:true,omissions:availability.omissions};
             record(lintDotnet(options));
           } catch {result.stderr.push('dotnet format 未完成索引檢查。');}
         });
@@ -144,6 +192,21 @@ export async function runCommitGate(input,options={}) {
       result.stdout={hookSpecificOutput:{hookEventName:'PreToolUse',...(deny?{permissionDecision:'deny',permissionDecisionReason:message}:{additionalContext:message})}};
     }
   } catch {result.stderr.push(operation+'失敗，未完成提交檢查。');}
+  finally {
+    if(timedOut) {
+      const prior=result.stdout?.hookSpecificOutput;
+      const files=[...pending];
+      const reason=[
+        '提交檢查逾時。請執行 git diff --cached --name-only，並在索引副本的各專案目錄手動檢查。',
+        ...(!files.length || files.some(p=>/\.cs$/i.test(p)) ? ['dotnet restore','dotnet format style --no-restore --verify-no-changes --severity info'] : []),
+        ...(!files.length || files.some(p=>!/\.cs$/i.test(p)) ? ['npx --no-install eslint .'] : []),
+        ...files.slice(0,16).map(path=>'未驗：'+display(path)),
+        ...(files.length>16?['另有 '+(files.length-16)+' 個未驗檔案。']:[]),
+        prior?.permissionDecisionReason??prior?.additionalContext
+      ].filter(Boolean).join('\n');
+      result.stdout={hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:prior?.permissionDecision==='deny'?'deny':'ask',permissionDecisionReason:reason}};
+    }
+  }
   result.stderr=hookLines(result.stderr);
   return result;
 }
