@@ -39,8 +39,7 @@ function codexRows(home, file) {
   }
   const rows = json(text)?.installed;
   if (!Array.isArray(rows)) throw new Error('需要 codex plugin list --json 的 installed 清單');
-  return [...runtimePlugins(rows)].filter(([, value]) => value.enabled)
-    .map(([id, { version }]) => ({ id, version, agent: 'codex' }));
+  return [...runtimePlugins(rows)].map(([id, { version, enabled }]) => ({ id, version, enabled, agent: 'codex' }));
 }
 
 /** 合併各層啟用設定，只採用作用域相符的 Claude 安裝紀錄。 */
@@ -53,12 +52,12 @@ function claudeRows(home, project) {
   const flags = Object.assign(Object.create(null), ...configs.map(c => c.enabledPlugins));
   const overrides = Object.assign(Object.create(null), ...configs.map(c => c.skillOverrides));
   const installed = settings(join(base, 'plugins', 'installed_plugins.json')).plugins ?? {};
-  return Object.keys(flags).filter(id => flags[id] === true).map(id => {
+  return [...new Set([...Object.keys(flags), ...Object.keys(installed)])].map(id => {
     const entries = Array.isArray(installed[id]) ? installed[id] : [];
     const scoped = entries.filter(e => project && typeof e?.projectPath === 'string' && pathKey(e.projectPath) === pathKey(project));
     const matches = scoped.length ? scoped : entries.filter(e => e?.scope === 'user');
     const entry = matches.length === 1 ? matches[0] : undefined;
-    return { id, agent: 'claude', version: entry?.version, installPath: entry?.installPath, overrides };
+    return { id, agent: 'claude', enabled: flags[id] === true, version: entry?.version, installPath: entry?.installPath, overrides };
   });
 }
 
@@ -67,7 +66,8 @@ export function discovery(home, options) {
   const codex = options.agent === 'claude' ? [] : codexRows(home, options['codex-plugins']);
   const cache = new Map();
   return project => {
-    const rows = options.agent === 'codex' ? codex : [...claudeRows(home, project), ...codex];
+    const inventory = options.agent === 'codex' ? codex : [...claudeRows(home, project), ...codex];
+    const rows = inventory.filter(row => row.enabled);
     const active = [];
     const skipped = [];
     for (const { id, agent, version: raw, installPath, overrides } of rows) {
@@ -92,6 +92,6 @@ export function discovery(home, options) {
       }
       if (reason) skipped.push({ ...info, reason });
     }
-    return { active, skipped };
+    return { active, skipped, inventory };
   };
 }

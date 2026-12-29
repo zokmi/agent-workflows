@@ -9,6 +9,70 @@ import { stamp, inspect } from '../lib/marker.mjs';
 import { inferRefs } from '../lib/infer-refs.mjs';
 import { updateRefs } from '../lib/update-refs.mjs';
 
+test('預設盤點兩端自訂技能及巢狀參考文件，列出失效引用，保護受管副本', t => {
+  const f = fixture(t);
+  const home = join(f.root, 'home');
+  skillFixture(f, 'check-task', 'check');
+  for (const dir of ['home/.claude', 'home/.agents', '.codex']) {
+    mkdirSync(join(f.root, dir, 'skills/local/references/sub'), { recursive: true });
+    f.put(dir + '/skills/local/SKILL.md', 'check-task');
+    f.put(dir + '/skills/local/references/sub/test.md', 'demo:removed\n');
+  }
+  mkdirSync(join(home, '.agent-workflows'));
+  f.put('home/.agent-workflows/config.json', JSON.stringify({ version: 1, sources: [{ name: 'local', project: null }] }));
+  f.put('home/.claude/settings.json', JSON.stringify({ enabledPlugins: { 'demo@shop': false } }));
+  f.put('home/.claude/skills/local/SKILL.md', [
+    '執行 /demo:retired', 'https://example.test/demo:hidden', 'api-key:fake-secret-key',
+    'password:samplevalue', '使用 `access_token:private-value`',
+  ].join('\n'));
+  f.put('list.json', JSON.stringify({ installed: [
+    { name: 'demo', marketplaceName: 'shop', version: '2.0.0', enabled: true },
+    { name: 'off', marketplaceName: 'shop', version: '1', enabled: false },
+  ] }));
+  f.put('AGENTS.md', ['使用 `gone:lost`', 'off:disabled', '.codex/plugins/cache/shop/demo/1/skills/check-task',
+    'plugins/cache/other/demo/1/skills/check-task', 'demo:check-task', 'node:fs https://example.test',
+    '<!-- demo:hidden -->', '```', 'demo:example', '```', '例如 demo:example', '禁止使用 demo:old',
+    '使用 business-graph:business-graph-doctor', '<!-- plugin-ref business-graph agent=claude version=1 -->',
+    '`Credentials:MasterKey` `build:prod` `npm run app:build-staging`'].join('\n'));
+  const args = ['--home', home, '--codex-plugins', join(f.root, 'list.json')];
+  const report = updateRefs(args, f.root);
+  assert.equal(report.scopes.reduce((n, s) => n + s.scanned, 0), 7);
+  assert.deepEqual(report.invalidRefs.filter(r => r.file === 'AGENTS.md').map(r => [r.line, r.reason]),
+    [[1, 'plugin-missing'], [2, 'plugin-disabled'], [3, 'outdated'], [4, 'market-mismatch']]);
+  assert.deepEqual(report.invalidRefs.filter(r => r.skill === 'removed').map(r => r.reason).sort(),
+    ['plugin-disabled', 'skill-missing', 'skill-missing']);
+  assert.equal(report.managedChanges.length, 1);
+  assert.deepEqual(report.invalidRefs.filter(r => r.line === 1 && r.agent === 'claude').map(r => r.skill).sort(), ['removed', 'retired']);
+  assert.doesNotMatch(JSON.stringify(report), /fake-secret-key|samplevalue|private-value|demo:hidden/);
+  updateRefs([...args, '--apply'], f.root);
+  assert.equal(f.get('home/.agents/skills/local/SKILL.md'), 'check-task');
+  assert.match(f.get('.codex/skills/local/SKILL.md'), /demo:check-task/);
+  assert.match(f.get('AGENTS.md'), /gone:lost/);
+  assert.equal(updateRefs(args, f.root).changes.length, 0);
+});
+
+test('單一插件模式只檢查指定技能庫，批次區分無法驗證及失效，尊重跨端註記', t => {
+  const f = fixture(t);
+  skillFixture(f, 'check-task', 'check');
+  const home = join(f.root, 'home');
+  const dir = '.agents/skills/notes';
+  mkdirSync(join(f.root, dir, 'references'), { recursive: true });
+  f.put(dir + '/SKILL.md', 'demo:check-task\n<!-- plugin-ref demo agent=claude version=1 -->');
+  f.put(dir + '/references/a.md', '<!-- 多行\ndemo:example -->\n使用 demo:gone 和 other:lost');
+  f.put(dir + '/README.md', 'demo:ignored');
+  const single = updateRefs(['--plugin', 'demo', '--version', '2.0.0', '--home', home, '--apply'], f.root);
+  assert.deepEqual(single.invalidRefs.map(i => [i.line, i.skill]), [[3, 'gone']]);
+  assert.deepEqual(single.changes, []);
+  f.put('list.json', JSON.stringify({ installed: ['demo', 'other'].map(name =>
+    ({ name, enabled: true, version: '2.0.0', marketplaceName: 'shop' })) }));
+  const batch = updateRefs(['--home', home, '--codex-plugins', join(f.root, 'list.json'),
+    '--agent', 'codex', '--file', dir + '/references/a.md', '--apply'], f.root);
+  assert.equal(batch.scopes[1].scanned, 2);
+  assert.deepEqual(batch.invalidRefs.map(i => i.reason), ['skill-missing']);
+  assert.deepEqual(batch.unverifiedRefs.map(i => i.reason), ['cache-mismatch']);
+  assert.deepEqual(batch.changes, []);
+});
+
 test('批次依啟用市場、版本及作用域合併更新，預覽不寫入且可重跑', t => {
   const f = fixture(t);
   const home = join(f.root, 'home');
@@ -37,6 +101,7 @@ test('批次依啟用市場、版本及作用域合併更新，預覽不寫入�
   f.put('AGENTS.md', 'check-task wrong-task plugins/cache/stale/demo/1/skills/check-task');
   mkdirSync(join(f.root, 'prompts'));
   f.put('prompts/both.md', 'demo:check-task');
+  f.put('prompts/limited.md', 'demo:check-task\n<!-- plugin-ref demo agent=claude version=3 -->\n');
   const args = ['--home', home, '--codex-plugins', join(f.root, 'list.json')];
   const preview = updateRefs(args, f.root);
   assert.equal(preview.changes.length, 4);
@@ -49,6 +114,7 @@ test('批次依啟用市場、版本及作用域合併更新，預覽不寫入�
   assert.doesNotMatch(f.get('AGENTS.md'), /demo:wrong-task|stale\/demo\/2/);
   assert.match(f.get('prompts/both.md'), /agent=claude version=3/);
   assert.match(f.get('prompts/both.md'), /agent=codex version=2.0.0/);
+  assert.doesNotMatch(f.get('prompts/limited.md'), /agent=codex/);
   assert.deepEqual(updateRefs(args, f.root).changes, []);
   f.put('prompts/ambiguous.md', 'check-task');
   f.put('.claude/settings.json', JSON.stringify({ enabledPlugins: { 'extra@shop': false } }));
@@ -216,7 +282,7 @@ test('Codex 工作樹中的 Claude 文件仍屬於 Claude，指定設定目錄�
   skillFixture(f, 'audit-orders', '核對訂單付款明細');
   const dir = '.codex/worktrees/abc/repo';
   mkdirSync(join(f.root, dir, '.claude/agents'), { recursive: true });
-  for (const file of ['CLAUDE.md', '.claude/agents/check.md', 'AGENTS.md']) f.put(dir + '/' + file, 'demo:old');
+  for (const file of ['CLAUDE.md', '.claude/agents/check.md', 'AGENTS.md']) f.put(dir + '/' + file, 'demo:audit-orders');
   const args = ['--agent', 'codex', '--plugin', 'demo', '--version', '2.0.0', '--home', join(f.root, 'home')];
   assert.deepEqual(updateRefs(args, join(f.root, dir)).changes.map(change => change.file), ['AGENTS.md']);
   assert.throws(() => updateRefs([...args, '--file', 'agents/check.md'], join(f.root, dir, '.claude')));
