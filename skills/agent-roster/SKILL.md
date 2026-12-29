@@ -17,7 +17,11 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 - Claude 依使用者設定與 installed_plugins.json 選取安裝版本，專案另套用 settings.json 和 settings.local.json，排除停用技能。Codex 自動執行 `codex plugin list --json`，可用 `--codex-plugins <JSON 檔或 ->` 離線傳入相同輸出。自訂家目錄時請提供對應清單。清單讀取失敗會停止。
 - 排除本套插件與 Codex 內建市場。僅使用啟用市場及版本相符的技能快取。同端同名來源衝突、版本不明、缺少技能等情況列入 `skipped`。共用提示詞只自動補入兩端都判定需要且市場相同的技能，保留各端獨立版本，無平台資訊的共用快取路徑維持原樣。`--no-auto` 僅更新既有引用。
 
-單一插件模式使用 `agent-roster update-refs --plugin demo --version 2.0.0`，檢查 `root`、`agents`、`inference`、`skillCount` 和 `changes`。`--rename` 和 `--expect` 僅適用此模式。
+- 兩種模式都會在各掃描根目錄的 `.claude/skills`、`.agents/skills` 和 `.codex/skills` 下讀取每個實體技能目錄的 `SKILL.md` 與 `references/` 各層 Markdown。略過隱藏目錄及連結。批次的 `scopes[].scanned` 計算去重後的檔案數。已登記的自訂技能副本只提供 `managedChanges` 建議，請核對來源再以 `custom-skills sync` 同步。
+- `invalidRefs` 依寫入前的原稿列出檔案、行號、平台與原因，涵蓋插件不存在或停用、技能不存在或停用、快取市場不符與版本過期。批次將缺少可驗證快取、版本不明或來源衝突等列在 `unverifiedRefs`。檢查以具名引用及技能快取路徑為主，略過註解、圍欄程式碼、範例與否定句。未登記的簡短名稱請用反引號或明確叫用語句標示。分端標記會限制該插件的適用平台。
+- `--apply` 僅寫入 `changes`，不猜測替代技能或刪除引用。寫入後重跑確認剩餘項目。若只有失效或待核對項目，`changes` 仍可為空。
+
+單一插件模式使用 `agent-roster update-refs --plugin demo --version 2.0.0`，僅在 `inference` 為 `ready` 時檢查指定插件的技能與版本。`--rename` 和 `--expect` 僅適用此模式。
 
 - 兩端版本不同或保留舊快取時，先核對實際啟用版本，再分別加 `--agent claude` 或 `--agent codex`。指定端找不到該版本會停止，`--no-auto` 仍檢查版本。未指定時依符合版本的快取選端。Claude 處理 `.claude` 和根目錄 `CLAUDE.md`，Codex 處理 `.codex`、`.agents` 和根目錄 `AGENTS.md`。跨端的 `--file` 或 `--expect` 會報錯。
 - 共用提示詞分端更新時，各自記錄帶有 `agent=claude` 或 `agent=codex` 的版本註解。共用本文仍會影響兩端，套用前請核對技能名稱與可用性。

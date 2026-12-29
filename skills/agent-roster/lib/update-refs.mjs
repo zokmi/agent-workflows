@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { discovery } from './active-plugins.mjs';
+import { checkRefs, referenceScope } from './check-refs.mjs';
 import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -65,6 +66,18 @@ function targets(root, options, renames, hosts) {
   }
   for (const dir of ['.claude/agents', '.codex/agents', 'prompts', '.claude/prompts', '.codex/prompts',
     '.github/prompts', '.github/agents', '.claude/commands']) collect(dir);
+  for (const dir of ['.claude/skills', '.agents/skills', '.codex/skills']) {
+    const path = join(root, dir);
+    if (!allowed(path) || !existsSync(local(path))) continue;
+    for (const item of readdirSync(path, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!item.isDirectory() || item.name.startsWith('.') || item.name === 'node_modules') continue;
+      const skill = join(dir, item.name);
+      const entry = join(skill, 'SKILL.md');
+      if (!existsSync(local(join(root, entry)))) continue;
+      add(entry);
+      collect(join(skill, 'references'));
+    }
+  }
   for (const file of options.file) add(file);
   for (const rule of options.expect) {
     const [file, skill] = pair(rule);
@@ -77,6 +90,8 @@ function targets(root, options, renames, hosts) {
 /** 只改完整命名空間與插件快取路徑，保留受管理的共用規範。 */
 function plan(target, { plugin, version, market }, renames, { skills, hosts }, before = read(target.path), inferredSkills) {
   const { path, file, expected } = target;
+  const scope = target.owner && referenceScope(before).get(plugin);
+  if (scope && !scope.has(undefined) && !scope.has(target.owner)) return;
   const enabled = new Set(skills.map(skill => skill.name));
   const newline = before.includes('\r\n') ? '\r\n' : '\n';
   const actions = new Set();
@@ -90,13 +105,14 @@ function plan(target, { plugin, version, market }, renames, { skills, hosts }, b
     return next;
   }
   let after = before.replace(ref, (_, skill) => {
-    if (market && !enabled.has(skill)) return _;
+    if (enabled.size && !enabled.has(skill) && !renames.has(skill)) return _;
     const next = update(skill);
     found.add(next);
     return plugin + ':' + next;
   }).replace(cache, (match, prefix, old, dir, skill, offset, source) => {
     const owner = /\.(claude|codex)[\\/]$/i.exec(source.slice(0, offset))?.[1].toLowerCase();
     if (owner && !hosts.has(owner)) return match;
+    if (enabled.size && !enabled.has(skill) && !renames.has(skill)) return match;
     if (market && (prefix.split(/[\\/]/)[2] !== market || !enabled.has(skill) || (!owner && !target.owner))) return match;
     if (old !== version) actions.add(`快取 ${old} → ${version}`);
     return prefix + version + dir + update(skill);
@@ -172,9 +188,13 @@ function applyChange({ path, before, after }) {
 }
 
 /** 只以原稿判斷缺漏，同名簡稱與相同任務命中多個插件時保留人工判斷。 */
-function batchPlan(target, active, disabled) {
-  const before = read(target.path);
-  const candidates = active.filter(item => !target.owner || item.agent === target.owner);
+function batchPlan(target, active, disabled, before) {
+  const markers = referenceScope(before);
+  const candidates = active.filter(item => {
+    if (target.owner) return item.agent === target.owner;
+    const scope = markers.get(item.plugin);
+    return !scope || scope.has(undefined) || scope.has(item.agent);
+  });
   const matches = candidates.map(({ plugin, skills, agent }) =>
     disabled ? new Map() : inferRefs(target.file, before, plugin, skills, undefined,
       candidates.filter(item => item.agent === agent).flatMap(item => item.skills)));
@@ -195,6 +215,18 @@ function batchPlan(target, active, disabled) {
   if (after !== before) return { ...target, before, after, actions };
 }
 
+/** 受管副本必須透過 custom-skills 從來源同步，避免破壞登記的雜湊。 */
+function managedRoots(home) {
+  const file = local(join(home, '.agent-workflows/config.json'));
+  if (!existsSync(file)) return [];
+  try {
+    const data = JSON.parse(read(file).replace(/^\uFEFF/, ''));
+    if (data.version !== 1 || !Array.isArray(data.sources)) throw new Error();
+    return data.sources.flatMap(item => ['.claude', '.agents'].map(dir =>
+      join(item.project ?? home, dir, 'skills', item.name)));
+  } catch { throw new Error('無法確認 custom-skills 受管副本'); }
+}
+
 /** 分開盤點全域與專案，所有檔案完成檢查後才逐檔寫入。 */
 function batch(values, root) {
   if (values.rename.length || values.expect.length) throw new Error('--rename 和 --expect 需要指定 --plugin 與 --version');
@@ -203,21 +235,37 @@ function batch(values, root) {
   const hosts = new Set(values.agent ? [values.agent] : ['claude', 'codex']);
   const scopes = [];
   const plans = [];
+  const managed = managedRoots(home);
+  const managedChanges = [];
+  const invalidRefs = [];
+  const unverifiedRefs = [];
   const seen = new Set();
   for (const base of pathKey(home) === pathKey(root) ? [home] : [home, root]) {
-    const { active, skipped } = discover(base === home ? undefined : base);
+    const catalog = discover(base === home ? undefined : base);
+    const { active, skipped } = catalog;
     const plugins = active.map(({ skills, hosts, ...info }) => ({ ...info, skillCount: skills.length }));
-    scopes.push({ root: base, plugins, skipped });
+    const scope = { root: base, plugins, skipped, scanned: 0 };
+    scopes.push(scope);
     const options = base === root ? values : { ...values, file: [] };
     for (const target of targets(base, options, new Map(), hosts)) {
       if (seen.has(pathKey(target.path))) continue;
       seen.add(pathKey(target.path));
-      const change = batchPlan(target, active, values['no-auto']);
-      if (change) plans.push({ ...change, root: base });
+      scope.scanned++;
+      const before = read(target.path);
+      for (const issue of checkRefs(before, target, hosts, catalog)) {
+        const uncertain = ['ambiguous', 'unknown-version', 'install-path', 'cache-mismatch', 'not-found'];
+        const issues = uncertain.includes(issue.reason) ? unverifiedRefs : invalidRefs;
+        issues.push({ root: base, file: target.file, ...issue });
+      }
+      const change = batchPlan(target, active, values['no-auto'], before);
+      if (!change) continue;
+      if (isWithin(target.path, managed)) managedChanges.push({ root: base, file: target.file, actions: change.actions });
+      else plans.push({ ...change, root: base });
     }
   }
   if (values.apply) for (const change of plans) applyChange(change);
-  return { root, apply: values.apply, scopes, changes: plans.map(({ root, file, actions }) => ({ root, file, actions })) };
+  return { root, apply: values.apply, scopes, invalidRefs, unverifiedRefs, managedChanges,
+    changes: plans.map(({ root, file, actions }) => ({ root, file, actions })) };
 }
 
 /** 先完成所有檔案的檢查與預覽計畫，再依明確選項寫入。 */
@@ -240,8 +288,23 @@ export function updateRefs(args, defaultRoot) {
     if (!name.test(old) || renames.has(next) || renames.size !== values.rename.length) throw new Error('技能改名重複、串接或格式錯誤');
   }
   const catalog = skillCatalog(values);
-  const plans = [...targets(root, values, renames, catalog.hosts)].map(target => plan(target, values, renames, catalog)).filter(Boolean);
+  const managed = managedRoots(local(values.home ?? homedir()));
+  const plans = [];
+  const managedChanges = [];
+  const invalidRefs = [];
+  for (const target of targets(root, values, renames, catalog.hosts)) {
+    const before = read(target.path);
+    if (catalog.status === 'ready') {
+      const active = [...catalog.hosts].map(agent => ({ agent, plugin, version, skills: catalog.skills }));
+      const issues = checkRefs(before, target, catalog.hosts, { active, inventory: [], skipped: [] });
+      for (const issue of issues) if (issue.plugin === plugin) invalidRefs.push({ file: target.file, ...issue });
+    }
+    const change = plan(target, values, renames, catalog, before);
+    if (!change) continue;
+    if (isWithin(target.path, managed)) managedChanges.push({ file: target.file, actions: change.actions });
+    else plans.push(change);
+  }
   if (apply) for (const change of plans) applyChange(change);
   return { root, plugin, version, apply, agents: [...catalog.hosts], inference: catalog.status, skillCount: catalog.skills.length,
-    changes: plans.map(({ file, actions }) => ({ file, actions })) };
+    invalidRefs, managedChanges, changes: plans.map(({ file, actions }) => ({ file, actions })) };
 }

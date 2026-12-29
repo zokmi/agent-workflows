@@ -59,16 +59,19 @@ export function skillCatalog({ home = homedir(), plugin, version, agent, market:
 const negative = /禁止|不要|不得|不可|不用|無需|不需|不應|不使用|不再|停用|移除|略過|避免|\b(?:not|never|avoid|disable[ds]?|don[’']t)\b/i;
 
 /** 忽略註解、程式碼範例和否定句，避免把說明或反例轉成指令。 */
-function positiveLines(text) {
+export function positiveLines(text, positions) {
   let fence;
-  return text.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/).filter(line => {
+  return text.replace(/<!--[\s\S]*?(?:-->|$)/g, block => block.replace(/[^\n]/g, ' ')).split(/\r?\n/).filter((line, index) => {
     const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       if (mark?.startsWith(fence)) fence = undefined;
       return false;
     }
     if (mark) fence = mark;
-    return !mark && !negative.test(line) && !/^\s*(?:>|範例|例如|example\b)/i.test(line);
+    const context = positions ? line.replace(/[\w-]+:[\w-]+/g, '') : line;
+    if (mark || negative.test(context) || /^\s*(?:>|範例|例如|example\b)/i.test(line)) return false;
+    positions?.push(index + 1);
+    return true;
   });
 }
 
