@@ -35,7 +35,7 @@ test('預設說明列出所有工具，版本獨立於插件', () => {
   assert.equal(help.status, 0, help.stderr);
   assert.deepEqual(run([cli, '--help']), help);
   for (const name of [...Object.keys(routes), 'collect-packages']) assert.ok(help.stdout.includes(name));
-  assert.deepEqual(run([cli, '--version']), { status: 0, stdout: '1.1.1\n', stderr: '' });
+  assert.deepEqual(run([cli, '--version']), { status: 0, stdout: '1.2.0\n', stderr: '' });
 });
 
 test('拒絕路徑及繼承屬性', () => {

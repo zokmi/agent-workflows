@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
+import { discovery } from './active-plugins.mjs';
 import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -73,9 +75,9 @@ function targets(root, options, renames, hosts) {
 }
 
 /** 只改完整命名空間與插件快取路徑，保留受管理的共用規範。 */
-function plan(target, { plugin, version }, renames, { skills, hosts }) {
+function plan(target, { plugin, version, market }, renames, { skills, hosts }, before = read(target.path), inferredSkills) {
   const { path, file, expected } = target;
-  const before = read(path);
+  const enabled = new Set(skills.map(skill => skill.name));
   const newline = before.includes('\r\n') ? '\r\n' : '\n';
   const actions = new Set();
   const found = new Set();
@@ -88,12 +90,14 @@ function plan(target, { plugin, version }, renames, { skills, hosts }) {
     return next;
   }
   let after = before.replace(ref, (_, skill) => {
+    if (market && !enabled.has(skill)) return _;
     const next = update(skill);
     found.add(next);
     return plugin + ':' + next;
   }).replace(cache, (match, prefix, old, dir, skill, offset, source) => {
     const owner = /\.(claude|codex)[\\/]$/i.exec(source.slice(0, offset))?.[1].toLowerCase();
     if (owner && !hosts.has(owner)) return match;
+    if (market && (prefix.split(/[\\/]/)[2] !== market || !enabled.has(skill) || (!owner && !target.owner))) return match;
     if (old !== version) actions.add(`快取 ${old} → ${version}`);
     return prefix + version + dir + update(skill);
   });
@@ -102,7 +106,7 @@ function plan(target, { plugin, version }, renames, { skills, hosts }) {
     if (after && !after.endsWith('\n')) after += newline;
     after += line + newline;
   }
-  const inferred = inferRefs(file, after, plugin, skills, renames);
+  const inferred = inferredSkills ?? inferRefs(file, after, plugin, skills, renames);
   for (const skill of new Set([...expected, ...inferred.keys()])) {
     if (found.has(skill)) continue;
     const reason = expected.has(skill) ? '明確指定' : inferred.get(skill);
@@ -167,20 +171,70 @@ function applyChange({ path, before, after }) {
   }
 }
 
+/** 只以原稿判斷缺漏，同名簡稱與相同任務命中多個插件時保留人工判斷。 */
+function batchPlan(target, active, disabled) {
+  const before = read(target.path);
+  const candidates = active.filter(item => !target.owner || item.agent === target.owner);
+  const matches = candidates.map(({ plugin, skills, agent }) =>
+    disabled ? new Map() : inferRefs(target.file, before, plugin, skills, undefined,
+      candidates.filter(item => item.agent === agent).flatMap(item => item.skills)));
+  let after = before;
+  const actions = [];
+  for (const [i, item] of candidates.entries()) {
+    const inferred = new Map(matches[i]);
+    for (const [skill, reason] of inferred) {
+      if (candidates.some((other, j) => other.plugin !== item.plugin && matches[j].has(skill)) ||
+          (!target.owner && !candidates.some((other, j) => other.agent !== item.agent &&
+            other.plugin === item.plugin && other.market === item.market && matches[j].has(skill)))) inferred.delete(skill);
+    }
+    const change = plan(target, item, new Map(), item, after, inferred);
+    if (!change) continue;
+    after = change.after;
+    actions.push(...change.actions.map(action => ({ agent: item.agent, plugin: item.plugin, action })));
+  }
+  if (after !== before) return { ...target, before, after, actions };
+}
+
+/** 分開盤點全域與專案，所有檔案完成檢查後才逐檔寫入。 */
+function batch(values, root) {
+  if (values.rename.length || values.expect.length) throw new Error('--rename 和 --expect 需要指定 --plugin 與 --version');
+  const home = local(values.home ?? homedir());
+  const discover = discovery(home, values);
+  const hosts = new Set(values.agent ? [values.agent] : ['claude', 'codex']);
+  const scopes = [];
+  const plans = [];
+  const seen = new Set();
+  for (const base of pathKey(home) === pathKey(root) ? [home] : [home, root]) {
+    const { active, skipped } = discover(base === home ? undefined : base);
+    const plugins = active.map(({ skills, hosts, ...info }) => ({ ...info, skillCount: skills.length }));
+    scopes.push({ root: base, plugins, skipped });
+    const options = base === root ? values : { ...values, file: [] };
+    for (const target of targets(base, options, new Map(), hosts)) {
+      if (seen.has(pathKey(target.path))) continue;
+      seen.add(pathKey(target.path));
+      const change = batchPlan(target, active, values['no-auto']);
+      if (change) plans.push({ ...change, root: base });
+    }
+  }
+  if (values.apply) for (const change of plans) applyChange(change);
+  return { root, apply: values.apply, scopes, changes: plans.map(({ root, file, actions }) => ({ root, file, actions })) };
+}
+
 /** 先完成所有檔案的檢查與預覽計畫，再依明確選項寫入。 */
 export function updateRefs(args, defaultRoot) {
   const { values } = parseArgs({ args, options: {
     plugin: { type: 'string' }, version: { type: 'string' }, project: { type: 'string' },
-    home: { type: 'string' }, agent: { type: 'string' }, 'no-auto': { type: 'boolean' },
+    home: { type: 'string' }, agent: { type: 'string' }, 'no-auto': { type: 'boolean' }, 'codex-plugins': { type: 'string' },
     file: repeated, expect: repeated, rename: repeated, apply: { type: 'boolean', default: false },
   } });
   const { plugin, version, apply } = values;
   if (values.agent !== undefined && !['claude', 'codex'].includes(values.agent)) throw new Error('--agent 必須為 claude 或 codex');
+  const root = local(values.project ?? defaultRoot);
+  if (!lstatSync(root).isDirectory()) throw new Error('--project 必須是目錄');
+  if (plugin === undefined && version === undefined) return batch(values, root);
   if (!plugin || !name.test(plugin) || !version || !/^[a-zA-Z0-9][\w.+-]*$/.test(version)) {
     throw new Error('請指定有效的 --plugin 與 --version');
   }
-  const root = local(values.project ?? defaultRoot);
-  if (!lstatSync(root).isDirectory()) throw new Error('--project 必須是目錄');
   const renames = new Map(values.rename.map(pair));
   for (const [old, next] of renames) {
     if (!name.test(old) || renames.has(next) || renames.size !== values.rename.length) throw new Error('技能改名重複、串接或格式錯誤');

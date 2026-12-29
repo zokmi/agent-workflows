@@ -11,7 +11,13 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 ## 更新第三方插件引用
 
-第三方插件升級後，執行 `agent-roster update-refs --plugin demo --version 2.0.0`。檢查 JSON 的 `root`、`agents`、`inference`、`skillCount` 和 `changes` 列出的理由，經同意後用相同參數加 `--apply`。重跑預覽應得到空的 `changes`。
+第三方插件升級後，執行 `agent-roster update-refs`。核對 JSON 中各 `scopes` 的根目錄、`plugins`、`skipped` 及 `changes` 的變動理由，經同意後用相同參數加 `--apply`。重跑預覽應得到空的 `changes`。
+
+- 批次模式一次掃描家目錄及 Git 根目錄（或目前目錄）。`--project` 替換專案根目錄，仍會掃描家目錄。只掃個人設定可把專案指定為家目錄。額外的 `--file` 相對於專案。用 `--agent claude` 或 `--agent codex` 限定平台。
+- Claude 依使用者設定與 installed_plugins.json 選取安裝版本，專案另套用 settings.json 和 settings.local.json，排除停用技能。Codex 自動執行 `codex plugin list --json`，可用 `--codex-plugins <JSON 檔或 ->` 離線傳入相同輸出。自訂家目錄時請提供對應清單。清單讀取失敗會停止。
+- 排除本套插件與 Codex 內建市場。僅使用啟用市場及版本相符的技能快取。同端同名來源衝突、版本不明、缺少技能等情況列入 `skipped`。共用提示詞只自動補入兩端都判定需要且市場相同的技能，保留各端獨立版本，無平台資訊的共用快取路徑維持原樣。`--no-auto` 僅更新既有引用。
+
+單一插件模式使用 `agent-roster update-refs --plugin demo --version 2.0.0`，檢查 `root`、`agents`、`inference`、`skillCount` 和 `changes`。`--rename` 和 `--expect` 僅適用此模式。
 
 - 兩端版本不同或保留舊快取時，先核對實際啟用版本，再分別加 `--agent claude` 或 `--agent codex`。指定端找不到該版本會停止，`--no-auto` 仍檢查版本。未指定時依符合版本的快取選端。Claude 處理 `.claude` 和根目錄 `CLAUDE.md`，Codex 處理 `.codex`、`.agents` 和根目錄 `AGENTS.md`。跨端的 `--file` 或 `--expect` 會報錯。
 - 共用提示詞分端更新時，各自記錄帶有 `agent=claude` 或 `agent=codex` 的版本註解。共用本文仍會影響兩端，套用前請核對技能名稱與可用性。
