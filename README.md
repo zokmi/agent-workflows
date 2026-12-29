@@ -93,7 +93,7 @@ agent-workflows agent-roster update-refs --apply
 
 預設會掃描兩端的自訂技能 `SKILL.md` 和 `references/**/*.md`，無須逐一加 `--file`。`invalidRefs` 會列出失效或過期引用的檔名、行號與原因，資料不足的項目另列在 `unverifiedRefs`。已由 `custom-skills` 管理的副本只列在 `managedChanges`，請修改來源後同步。`--apply` 只套用 `changes`，不會刪除失效引用。
 
-例如兩端都啟用 BDD Skills，且 `prompts/review.md` 寫著「請審查 BDD 情境」，CLI 會建議補上 `bdd-skills:bdd-scenario-audit`，分端標記版本。可用 `--agent claude` 或 `--agent codex` 限定平台，或用 `--no-auto` 只更新既有引用。要指定單一版本仍可加 `--plugin bdd-skills --version 5.43.0`。詳見[掃描範圍與限制](skills/agent-roster/SKILL.md#更新第三方插件引用)。
+例如兩端都啟用 BDD Skills，且 `prompts/review.md` 寫著「請審查 BDD 情境」，CLI 會建議補上 `bdd-skills:bdd-scenario-audit`，分端標記版本。可用 `--agent claude` 或 `--agent codex` 限定平台，或用 `--no-auto` 只更新既有引用。要指定單一版本仍可加 `--plugin bdd-skills --version 5.43.0`。詳見[掃描範圍與限制](skills/agent-roster/references/update-refs.md)。
 
 ### 更新 Agent Workflows
 
