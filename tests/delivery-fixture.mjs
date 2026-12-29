@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ export const digest = value => createHash('sha256').update(value).digest('hex');
 
 /** 隔離 Git、會話證據與報告，所有提交都只發生在合成暫存倉庫。 */
 export function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(),'review '));
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()),'review '));
   const cwd = join(dir,'work');
   mkdirSync(cwd);
   t.after(() => rmSync(dir,{recursive:true,force:true}));
