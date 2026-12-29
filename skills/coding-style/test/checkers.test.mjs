@@ -15,7 +15,7 @@ import { runTool } from '../lib/runner.mjs';
 
 /** 建立隔離目錄並在測試後清除。 @param {import('node:test').TestContext} t */
 function sandbox(t) {
-  const root = mkdtempSync(join(tmpdir(), 'style tools '));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'style tools '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
