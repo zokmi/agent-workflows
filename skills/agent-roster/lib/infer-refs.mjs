@@ -7,7 +7,7 @@ import { scanSkills } from './inventory.mjs';
 import { agentName } from './marker.mjs';
 
 /** 只讀取指定版本的技能文字。不同市場或兩端內容衝突時不猜測來源。 */
-export function skillCatalog({ home = homedir(), plugin, version, agent, 'no-auto': disabled }) {
+export function skillCatalog({ home = homedir(), plugin, version, agent, market: selected, 'no-auto': disabled }) {
   const hosts = new Set();
   const withSkills = new Set();
   let hasPlugin = false;
@@ -16,7 +16,7 @@ export function skillCatalog({ home = homedir(), plugin, version, agent, 'no-aut
     const cache = local(join(local(home), host, 'plugins', 'cache'));
     if (!existsSync(cache)) continue;
     for (const market of readdirSync(cache, { withFileTypes: true })) {
-      if (!market.isDirectory()) continue;
+      if (!market.isDirectory() || (selected && market.name !== selected)) continue;
       const base = local(join(cache, market.name, plugin));
       if (!existsSync(base)) continue;
       hasPlugin = true;
@@ -43,6 +43,7 @@ export function skillCatalog({ home = homedir(), plugin, version, agent, 'no-aut
       copies.set(JSON.stringify(items.map(item => [item.name, item.contentHash])), items);
     }
   }
+  if (!hosts.size && selected) return { hosts, status: 'cache-mismatch', skills: [] };
   if (!hosts.size && (agent || hasPlugin)) throw new Error('指定端的插件快取沒有符合的版本');
   if (!hasPlugin) {
     hosts.add('claude');
@@ -102,7 +103,7 @@ const duties = new Map([
 ]);
 
 /** 依明確技能名、派工對象或唯一吻合的任務說明判斷，不將第三方原文寫入提示詞。 */
-export function inferRefs(file, text, plugin, skills, renames = new Map()) {
+export function inferRefs(file, text, plugin, skills, renames = new Map(), scope = skills) {
   const matches = new Map();
   if (!skills.length) return matches;
   const blocked = text.split(/\r?\n/).filter(line => negative.test(line) || /\b(no|forbid(?:den)?|prohibited|disallowed)\b|禁用|不允許|不准/i.test(line));
@@ -119,15 +120,16 @@ export function inferRefs(file, text, plugin, skills, renames = new Map()) {
   const body = lines.join('\n');
   const tasks = phrases(body);
   const owners = new Map();
-  for (const skill of skills) {
+  for (const skill of scope) {
     for (const phrase of phrases(skill.description)) {
-      if (tasks.has(phrase)) owners.set(phrase, owners.has(phrase) ? null : skill.name);
+      if (tasks.has(phrase)) owners.set(phrase, owners.has(phrase) ? null : skill);
     }
   }
   const delegated = agent !== 'general-purpose' && /^[\w-]+$/.test(agent) && new RegExp('(?<![\\w-])' + agent + '(?![\\w-])');
   const unique = new Set(owners.values());
-  for (const { name, instructions } of skills) {
-    const token = new RegExp('(?<![\\w:.-])' + name + '(?![\\w-])');
+  for (const skill of skills) {
+    const { name, instructions } = skill;
+    const token = new RegExp('(?<![\\w:.-])' + name + '(?![\\w-]|:[\\w-])');
     const next = renames.get(name) ?? name;
     if (denied.has(next)) continue;
     const id = plugin + ':' + name;
@@ -138,7 +140,7 @@ export function inferRefs(file, text, plugin, skills, renames = new Map()) {
     } else if (token.test(body) && (name.includes('-') || body.includes('`' + name + '`') || body.includes('$' + name))) {
       matches.set(next, '技能簡稱');
     } else if (duty && clauses.some(line => duty.every(pattern => pattern.test(line)))) matches.set(next, '工作流任務');
-    else if (unique.has(name)) matches.set(next, '任務說明吻合');
+    else if (unique.has(skill)) matches.set(next, '任務說明吻合');
   }
   return matches;
 }

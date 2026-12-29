@@ -9,6 +9,129 @@ import { stamp, inspect } from '../lib/marker.mjs';
 import { inferRefs } from '../lib/infer-refs.mjs';
 import { updateRefs } from '../lib/update-refs.mjs';
 
+test('批次依啟用市場、版本及作用域合併更新，預覽不寫入且可重跑', t => {
+  const f = fixture(t);
+  const home = join(f.root, 'home');
+  const installed = {};
+  const flags = {};
+  for (const plugin of ['demo', 'extra', 'disabled', 'project-only']) {
+    const id = plugin + '@shop';
+    const installPath = join(home, '.claude/plugins/cache/shop', plugin, '3');
+    const dir = join(installPath, 'skills/check-task');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'SKILL.md'), '---\nname: check-task\n---\n');
+    installed[id] = [{ scope: 'user', version: '3', installPath }];
+    flags[id] = ['demo', 'extra'].includes(plugin);
+  }
+  f.put('home/.claude/plugins/installed_plugins.json', JSON.stringify({ plugins: installed }));
+  f.put('home/.claude/settings.json', JSON.stringify({ enabledPlugins: flags }));
+  f.put('.claude/settings.json', JSON.stringify({ enabledPlugins: { 'project-only@shop': true } }));
+  skillFixture(f, 'check-task', 'check');
+  skillFixture(f, 'wrong-task', 'other', '', '2.0.0', 'stale');
+  f.put('list.json', JSON.stringify({ installed: [
+    { name: 'demo', marketplaceName: 'shop', version: '2.0.0', enabled: true },
+    { name: 'demo', marketplaceName: 'stale', version: '2.0.0', enabled: false },
+  ] }));
+  f.put('home/.claude/CLAUDE.md', 'demo:check-task extra:check-task disabled:check-task project-only:check-task');
+  f.put('.claude/agents/reviewer.md', 'check-task project-only:check-task');
+  f.put('AGENTS.md', 'check-task wrong-task plugins/cache/stale/demo/1/skills/check-task');
+  mkdirSync(join(f.root, 'prompts'));
+  f.put('prompts/both.md', 'demo:check-task');
+  const args = ['--home', home, '--codex-plugins', join(f.root, 'list.json')];
+  const preview = updateRefs(args, f.root);
+  assert.equal(preview.changes.length, 4);
+  assert.doesNotMatch(f.get('AGENTS.md'), /plugin-ref/);
+  updateRefs([...args, '--apply'], f.root);
+  assert.match(f.get('home/.claude/CLAUDE.md'), /demo version=3[\s\S]*extra version=3/);
+  assert.doesNotMatch(f.get('home/.claude/CLAUDE.md'), /(?:disabled|project-only) version/);
+  assert.match(f.get('.claude/agents/reviewer.md'), /project-only version=3/);
+  assert.match(f.get('AGENTS.md'), /demo:check-task[\s\S]*demo version=2.0.0/);
+  assert.doesNotMatch(f.get('AGENTS.md'), /demo:wrong-task|stale\/demo\/2/);
+  assert.match(f.get('prompts/both.md'), /agent=claude version=3/);
+  assert.match(f.get('prompts/both.md'), /agent=codex version=2.0.0/);
+  assert.deepEqual(updateRefs(args, f.root).changes, []);
+  f.put('prompts/ambiguous.md', 'check-task');
+  f.put('.claude/settings.json', JSON.stringify({ enabledPlugins: { 'extra@shop': false } }));
+  skillFixture(f, 'check-task', 'check', '', '2.0.0', 'different');
+  f.put('list.json', JSON.stringify({ installed: [
+    { name: 'demo', marketplaceName: 'different', version: '2.0.0', enabled: true },
+  ] }));
+  updateRefs([...args, '--apply'], f.root);
+  assert.equal(f.get('prompts/ambiguous.md'), 'check-task');
+});
+
+test('批次排除衝突市場、無效版本與未安裝項目，清單異常時不寫入', t => {
+  const f = fixture(t);
+  skillFixture(f, 'check-task', 'check');
+  const args = ['--home', join(f.root, 'home'), '--agent', 'codex', '--apply',
+    '--codex-plugins', join(f.root, 'list.json')];
+  const row = { name: 'demo', marketplaceName: 'shop', version: '2.0.0', enabled: true };
+  f.put('AGENTS.md', 'demo:check-task');
+  f.put('list.json', JSON.stringify({ installed: [row, { ...row, marketplaceName: 'second' },
+    { ...row, name: 'unknown', version: '..' }, { ...row, name: 'gone', installed: false },
+    { ...row, name: 'agent-workflows' }, { ...row, name: 'missing' }] }));
+  const report = updateRefs(args, f.root);
+  assert.deepEqual(report.scopes[0].skipped.map(item => item.reason),
+    ['ambiguous', 'ambiguous', 'unknown-version', 'cache-mismatch']);
+  assert.deepEqual(report.changes, []);
+  f.put('list.json', '{}');
+  assert.throws(() => updateRefs(args, f.root), /installed/);
+  assert.throws(() => updateRefs(['--plugin', 'demo'], f.root), /--version/);
+  assert.throws(() => updateRefs(['--expect', 'AGENTS.md=check-task'], f.root), /--plugin/);
+  assert.equal(f.get('AGENTS.md'), 'demo:check-task');
+});
+
+test('批次跨插件判斷任務唯一性，拒絕錯誤版本輸出及重跑新增的簡稱', t => {
+  const f = fixture(t);
+  const home = join(f.root, 'home');
+  const flags = {};
+  const installed = {};
+  for (const [plugin, skills] of [['demo-tools', ['check-task', 'audit-orders']], ['extra', ['demo-tools', 'check-orders']]]) {
+    const installPath = join(home, '.claude/plugins/cache/shop', plugin, '1');
+    const id = plugin + '@shop';
+    flags[id] = true;
+    installed[id] = [{ scope: 'user', version: '1', installPath }];
+    for (const skill of skills) {
+      const dir = join(installPath, 'skills', skill);
+      mkdirSync(dir, { recursive: true });
+      const description = skill.endsWith('-orders') ? '核對訂單付款明細' : '';
+      writeFileSync(join(dir, 'SKILL.md'), '---\nname: ' + skill + '\ndescription: ' + description + '\n---\n');
+    }
+  }
+  flags['broken@shop'] = true;
+  installed['broken@shop'] = [{ scope: 'user', version: { private: 'do-not-print' } }];
+  f.put('home/.claude/plugins/installed_plugins.json', JSON.stringify({ plugins: installed }));
+  f.put('home/.claude/settings.json', JSON.stringify({ enabledPlugins: flags }));
+  f.put('CLAUDE.md', '核對訂單付款明細\ncheck-task');
+  const args = ['--home', home, '--agent', 'claude'];
+  const result = updateRefs([...args, '--apply'], f.root);
+  assert.doesNotMatch(JSON.stringify(result), /do-not-print/);
+  assert.doesNotMatch(f.get('CLAUDE.md'), /-orders/);
+  assert.match(f.get('CLAUDE.md'), /demo-tools:check-task/);
+  assert.deepEqual(updateRefs(args, f.root).changes, []);
+});
+
+test('公開 CLI 可從標準輸入批次更新，保護另一端、未知技能與共用提示詞', t => {
+  const f = fixture(t);
+  skillFixture(f, 'check-task', 'check');
+  f.put('AGENTS.md', 'check-task\n.codex/plugins/cache/shop/demo/1/skills/check-task\n' +
+    '.claude/plugins/cache/shop/demo/1/skills/check-task\nplugins/cache/shop/demo/1/skills/removed');
+  f.put('CLAUDE.md', 'check-task');
+  mkdirSync(join(f.root, 'prompts'));
+  f.put('prompts/shared.md', 'check-task');
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [cli, 'agent-roster', 'update-refs', '--apply',
+    '--home', join(f.root, 'home'), '--codex-plugins', '-'], { cwd: f.root, encoding: 'utf8',
+    input: JSON.stringify({ installed: [{ name: 'demo', marketplaceName: 'shop', version: '2.0.0', enabled: true }] }) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).changes.length, 1);
+  assert.match(f.get('AGENTS.md'), /\.codex.*demo\/2.0.0/);
+  assert.match(f.get('AGENTS.md'), /\.claude.*demo\/1\//);
+  assert.match(f.get('AGENTS.md'), /demo\/1\/skills\/removed/);
+  assert.equal(f.get('CLAUDE.md'), 'check-task');
+  assert.equal(f.get('prompts/shared.md'), 'check-task');
+});
+
 /** 在獨立專案透過公開 CLI 驗證預覽與寫入。 */
 function fixture(t) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'refs-')));
