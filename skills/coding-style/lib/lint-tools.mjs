@@ -1,13 +1,14 @@
 // @ts-check
-import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isWithin, packageBin, parents, scopedFile } from './formatter.mjs';
 import { normalizeGlobPath } from './glob.mjs';
+import { snapshotSolution, simplePackageAssets } from './snapshot-solution.mjs';
 import { runTool } from './runner.mjs';
 /** @typedef {import('./reporter.mjs').CheckResult} CheckResult */
 /** @typedef {import('./light-checker.mjs').Diagnostic} Diagnostic */
-/** @typedef {{files:string[],root:string,run?:typeof runTool,omissions?:ReadonlyMap<string,string>}} Options */
+/** @typedef {{files:string[],root:string,run?:typeof runTool,expired?:()=>boolean,omissions?:ReadonlyMap<string,string>}} Options */
 const flatConfigs = ['js','mjs','cjs','ts','mts','cts'].map(ext=>'eslint.config.'+ext);
 
 /** 建立當次工具結果。 @returns {CheckResult} */
@@ -48,10 +49,11 @@ function missingDependency(root,group,omissions) {
 }
 
 /** 依相同工具入口與設定分組，限於傳入的一般檔案。 @param {Options} options @param {'eslint'|'dotnet'} tool @param {CheckResult} result */
-function groups({files,root,omissions},tool,result) {
+function groups({files,root,omissions,expired},tool,result) {
   /** @type {Map<string,{dir:string,entry:string,config:string,files:string[]}>} */
   const all = new Map();
   for (const input of new Set(files)) {
+    if (expired?.()) break;
     const file = scopedFile(root,input);
     if (!file || !(tool==='dotnet' ? /\.cs$/i : /\.(?:[cm]?[jt]sx?|html)$/i).test(file)) continue;
     let dir,entry,config = '';
@@ -82,6 +84,7 @@ function groups({files,root,omissions},tool,result) {
   }
   if (omissions?.size) {
     for (const [key,group] of all) {
+      if (expired?.()) break;
       const missing=missingDependency(root,group,omissions);
       if (missing) {
         result.notices.push((relative(root,group.dir)||'.')+'：'+tool+' 相依的索引項目未重建，略過此專案：'+normalizeGlobPath(missing));
@@ -113,9 +116,10 @@ function reportedFile(group, reported) {
 }
 
 /** 解析專案 ESLint 的 JSON，保留訊息嚴重度，包含 HTML。 @param {Options & {cacheLocation?:string}} options @returns {CheckResult} */
-export function lintEslint({files,root,run=runTool,cacheLocation,omissions}) {
+export function lintEslint({files,root,run=runTool,cacheLocation,omissions,expired}) {
   const result = empty();
-  for (const group of groups({files,root,omissions},'eslint',result)) {
+  for (const group of groups({files,root,omissions,expired},'eslint',result)) {
+    if (expired?.()) break;
     const args = [group.entry,'--config',group.config,'--format','json'];
     if (cacheLocation && cacheAllowed(root,resolve(root,cacheLocation))) args.push('--cache','--cache-location',resolve(root,cacheLocation));
     args.push('--',...group.files);
@@ -146,31 +150,49 @@ export function lintEslint({files,root,run=runTool,cacheLocation,omissions}) {
   return result;
 }
 
-/** 解析 dotnet format style 的暫存報告，使用明確嚴重度並合併重複項。僅隔離快照可選擇還原。 @param {Options & {allowRestore?:boolean}} options @returns {CheckResult} */
-export function lintDotnet({files,root,run=runTool,allowRestore=false,omissions}) {
+/** 解析 dotnet format style 的暫存報告，使用明確嚴重度並合併重複項。僅隔離快照可選擇還原及合併專案。 @param {Options & {allowRestore?:boolean,combineProjects?:boolean,now?:()=>number,onTimeout?:()=>void}} options @returns {CheckResult} */
+export function lintDotnet({files,root,run=runTool,allowRestore=false,combineProjects=false,omissions,expired,now=()=>performance.now(),onTimeout}) {
   const result = empty();
-  for (const group of groups({files,root,omissions},'dotnet',result)) {
-    const temp = mkdtempSync(join(realpathSync.native(tmpdir()), 'style-report-'));
+  const projects=[...groups({files,root,omissions,expired},'dotnet',result)];
+  const solution=allowRestore && combineProjects && !expired?.() ? snapshotSolution(root,projects) : undefined;
+  // 方案檢查成功即結束。若失敗則保留既有診斷，在同一提交期限內重驗各專案。
+  /** @type {Map<string,Diagnostic>} 重驗不得以 warning 掩蓋同一位置的 error。 */
+  const seen=new Map();
+  for (const group of solution?[solution,...projects]:projects) {
+    if (expired?.()) break;
+    const batch=group===solution ? solution : undefined;
+    let temp,created=false;
     try {
+      temp = mkdtempSync(join(realpathSync.native(tmpdir()), 'style-report-'));
       // Roslyn 以實體路徑載入文件；專案參數也使用相同前綴，讓 EditorConfig 生效。
       const directory = realpathSync.native(group.dir);
       const project = join(directory, relative(group.dir, group.entry));
       const args = ['format','style',project,...(allowRestore ? [] : ['--no-restore']),'--verify-no-changes','--severity','info','--include',...group.files.map(f=>relative(group.dir,f)),'--report',temp];
-      const started = Date.now();
+      if (batch) {
+        writeFileSync(batch.entry,batch.body,{flag:'wx'});
+        created=true;
+        args.splice(3,0,'--verbosity','diagnostic');
+      }
+      const started = now();
       let reportDir = temp;
-      let response = run('dotnet',args,{cwd:directory,timeoutMs:120000});
+      let response = run('dotnet',args,{cwd:directory,timeoutMs:120000,
+        ...(batch?{env:{MSBUILDDISABLENODEREUSE:'1'}}:{})});
+      if (batch && response.outcome==='timeout') {
+        result.notices.push(failed('dotnet format style 暫存方案',response));
+        break;
+      }
       // 僅隔離快照已獲准還原。保留首次錯誤，分開重驗並沿用同一組時間上限。
-      if (allowRestore && response.outcome==='exited' && response.exitCode===4) {
+      if (!batch && allowRestore && response.outcome==='exited' && response.exitCode===4) {
         result.notices.push(failed('dotnet format style 首次執行',response));
-        const remaining = () => 120000 - (Date.now() - started);
+        const remaining = () => Math.floor(120000 - (now() - started));
         const budget = remaining();
-        if (budget <= 0) { result.notices.push('未剩餘還原時間。'); continue; }
+        if (budget <= 0) { onTimeout?.(); result.notices.push('未剩餘還原時間。'); continue; }
         const restore = run('dotnet',['restore',project,'--disable-parallel'],{cwd:directory,timeoutMs:budget});
         if (restore.outcome!=='exited' || restore.exitCode!==0) {
           result.notices.push(failed('dotnet restore',restore)); continue;
         }
         const timeoutMs = remaining();
-        if (timeoutMs <= 0) { result.notices.push('未剩餘重驗時間。'); continue; }
+        if (timeoutMs <= 0) { onTimeout?.(); result.notices.push('未剩餘重驗時間。'); continue; }
         reportDir = mkdtempSync(join(temp,'retry-'));
         args[args.length-1] = reportDir;
         args.splice(3,0,'--no-restore');
@@ -179,36 +201,64 @@ export function lintDotnet({files,root,run=runTool,allowRestore=false,omissions}
       if (response.outcome!=='exited' || ![0,2].includes(response.exitCode??-1)) {
         result.notices.push(failed('dotnet format style',response)); continue;
       }
+      if (batch && !simplePackageAssets(root,batch.manifests)) {
+        result.notices.push('無法確認套件建置資產與方案無關，改為逐專案檢查。');
+        continue;
+      }
+      const trace=batch ? response.stdout.toString()+'\n'+response.stderr.toString() : '';
+      const covered=!batch || batch.markers.every(marker=>trace.includes(marker));
+      if (!covered) result.notices.push('無法確認暫存方案涵蓋所有專案，改為逐專案檢查。');
       const report = scopedFile(reportDir,'format-report.json');
       if (!report) {
-        if (response.exitCode===0) result.files.push(...group.files.map(f=>normalizeGlobPath(relative(root,f))));
+        if (response.exitCode===0 && covered) {
+          result.files.push(...group.files.map(f=>normalizeGlobPath(relative(root,f))));
+          if (batch) break;
+        }
         else result.notices.push('dotnet format 缺少報告，無法判讀 IDE1006 等診斷。');
         continue;
       }
       const data = JSON.parse(readFileSync(report,'utf8').replace(/^\uFEFF/,''));
       if (!Array.isArray(data)) throw new Error();
-      const seen = new Set();
+      let recognized=false;
       let uncertain = false;
       for (const item of data) {
         if (typeof item?.FilePath !== 'string' || !Array.isArray(item.FileChanges)) { uncertain=true; continue; }
         const file = reportedFile(group, item.FilePath);
-        if (!file) continue;
+        if (!file) { if (batch) uncertain=true; continue; }
         const path = normalizeGlobPath(relative(root,file));
         for (const change of item.FileChanges) {
           const rule = change?.DiagnosticId;
           if (typeof rule!=='string' || !/^[A-Za-z][A-Za-z0-9._-]*$/.test(rule)) {uncertain=true;continue;}
           const line = coordinate(change.LineNumber), column = coordinate(change.CharNumber);
           const key = JSON.stringify([path,line,column,rule]);
-          if (seen.has(key)) continue;
-          seen.add(key);
+          recognized=true;
           const severity = /^error$/i.test(change.Severity??'') || /^\s*error\b/i.test(change.FormatDescription??'') ? 'error' : 'warning';
-          result.diagnostics.push({path,line,column,rule,severity,message:'dotnet format style 回報 '+rule+'。',source:'dotnet format style'});
+          const prior=seen.get(key);
+          if (prior) {
+            if (severity==='error') prior.severity='error';
+            continue;
+          }
+          /** @type {Diagnostic} */
+          const diagnostic={path,line,column,rule,severity,message:'dotnet format style 回報 '+rule+'。',source:'dotnet format style'};
+          seen.set(key,diagnostic);
+          result.diagnostics.push(diagnostic);
         }
       }
+      if (uncertain || (response.exitCode===2 && !recognized)) {
+        result.notices.push('dotnet format 報告含無法判讀的結果，請核對 IDE1006 等診斷。');
+        if (batch) continue;
+      }
+      if (!covered) continue;
       result.files.push(...group.files.map(f=>normalizeGlobPath(relative(root,f))));
-      if (uncertain || (response.exitCode===2 && !seen.size)) result.notices.push('dotnet format 報告含無法判讀的結果，請核對 IDE1006 等診斷。');
+      if (batch) break;
     } catch { result.notices.push('dotnet format 暫存報告無法完整判讀。'); }
-    finally { rmSync(temp,{recursive:true,force:true}); }
+    finally {
+      try { if (created && batch) rmSync(batch.entry,{force:true}); }
+      catch { result.notices.push('暫存方案清理失敗。'); }
+      // 檔案鎖定等清理錯誤不能覆蓋已確認的診斷。
+      try { if (temp) rmSync(temp,{recursive:true,force:true}); }
+      catch { result.notices.push('dotnet format 暫存報告清理失敗。'); }
+    }
   }
   return result;
 }

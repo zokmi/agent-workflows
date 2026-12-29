@@ -62,7 +62,11 @@ function main() {
     if (commit.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的提交審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(commit.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
-    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對，請重新檢查後記錄。');
+    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對。純暫存或完整提交先用 --check-equivalence，符合條件才可 --reuse 並重新 --verify。');
+    if (evidence && evidence.commitReady !== undefined) {
+      if (!evidence.commitReady) return emitPreToolUse('deny', '索引與已審交付樹不同，請核對完整提交範圍。');
+      if (!plainCommit(command)) return emitPreToolUse('deny', '無法證明提交範圍，請單獨使用 git commit 或 git commit -m 加上靜態訊息。');
+    }
     if (evidence || input.agent_id) continue;
     const branch = currentBranch(cwd) || '';
     // Codex 不提供 Claude 編輯紀錄。功能分支必須先有可核對的候選證據。
@@ -78,6 +82,11 @@ function main() {
         `處理或說明每一項發現後再重新 commit。若使用者明確要求略過，可在指令前加 ${prefix}。`
     );
   }
+}
+
+/** 新版證據只接受直接使用目前索引的單一命令，拒絕路徑、複合指令及展開式。 */
+function plainCommit(command) {
+  return /^(?:&[ \t]+)?git(?:\.exe)?[ \t]+commit(?:[ \t]+(?:-m|--message)[ \t]+(?:'[^'\r\n]*'|"[^"$`\\\r\n]*"|[\w.:-]+))*$/.test(command.trim());
 }
 
 if (isEntryPoint(import.meta.url)) runSafely('commit-review-gate', main);

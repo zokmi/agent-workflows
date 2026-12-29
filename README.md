@@ -2,19 +2,19 @@
 
 Claude Code 和 Codex 共用的開發、審查與交付技能。需要 Git、Node.js 20 以上，以及要使用的 Agent CLI。
 
-## v1.3.0
+## v1.4.0
 
-[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.3.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
+[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.4.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
 
-[`agent-roster update-refs`](#同步第三方插件的子代理與提示詞引用) 預設掃描 Claude Code 和 Codex 的自訂技能及 Markdown 參考文件，列出失效或過期引用的檔名、行號和原因。無法驗證的項目另列，受管副本只提供建議，請從來源同步。
+[開發流程](skills/development-workflow/SKILL.md)依風險分為三級，有邏輯的變更都先確認測試失敗再實作。[交付審查](skills/delivery-review/references/reuse.md)可分別核對純暫存、完整提交及明確選用的[目標分支同樹直線前進](skills/delivery-review/references/target-advance.md)。無法證明等價時仍須重審。另修正提交檢查逾時放行的問題，合併多專案檢查。
 
 ## 安裝 CLI
 
-下載並解壓縮 v1.3.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
+下載並解壓縮 v1.4.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
 
 ```sh
 npm pack
-npm install -g ./agent-workflows-1.3.0.tgz
+npm install -g ./agent-workflows-1.4.0.tgz
 agent-workflows --version
 agent-workflows --help
 ```
@@ -75,6 +75,8 @@ codex plugin list --json
 
 [全部技能](skills/) · [專案規範](AGENTS.md) · [匯入私人技能](skills/custom-skills/SKILL.md)
 
+要在純暫存或完整提交後[沿用審查證據](skills/delivery-review/references/reuse.md)，先以 `--capture` 固定基準。用 `--check-equivalence` 預覽，逐項核准後才用 `--reuse`。[同樹直線前進](skills/delivery-review/references/target-advance.md)須另行選用，`--verify` 只接受精確紀錄。
+
 ## Hook 啟用
 
 - **Claude Code** 可在可信任的專案另裝 [審查、風格與工作樹 Hook](docs/claude-hooks.md)。只安裝主插件不會啟用這三組 Hook。
@@ -93,7 +95,7 @@ agent-workflows agent-roster update-refs --apply
 
 預設會掃描兩端的自訂技能 `SKILL.md` 和 `references/**/*.md`，無須逐一加 `--file`。`invalidRefs` 會列出失效或過期引用的檔名、行號與原因，資料不足的項目另列在 `unverifiedRefs`。已由 `custom-skills` 管理的副本只列在 `managedChanges`，請修改來源後同步。`--apply` 只套用 `changes`，不會刪除失效引用。
 
-例如兩端都啟用 BDD Skills，且 `prompts/review.md` 寫著「請審查 BDD 情境」，CLI 會建議補上 `bdd-skills:bdd-scenario-audit`，分端標記版本。可用 `--agent claude` 或 `--agent codex` 限定平台，或用 `--no-auto` 只更新既有引用。要指定單一版本仍可加 `--plugin bdd-skills --version 5.43.0`。詳見[掃描範圍與限制](skills/agent-roster/SKILL.md#更新第三方插件引用)。
+例如兩端都啟用 BDD Skills，且 `prompts/review.md` 寫著「請審查 BDD 情境」，CLI 會建議補上 `bdd-skills:bdd-scenario-audit`，分端標記版本。可用 `--agent claude` 或 `--agent codex` 限定平台，或用 `--no-auto` 只更新既有引用。要指定單一版本仍可加 `--plugin bdd-skills --version 5.43.0`。詳見[掃描範圍與限制](skills/agent-roster/references/update-refs.md)。
 
 ### 更新 Agent Workflows
 

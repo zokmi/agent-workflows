@@ -15,7 +15,7 @@ import { runTool } from '../lib/runner.mjs';
 
 /** 建立隔離目錄並在測試後清除。 @param {import('node:test').TestContext} t */
 function sandbox(t) {
-  const root = mkdtempSync(join(tmpdir(), 'style tools '));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'style tools '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
@@ -273,5 +273,144 @@ test('結束碼 4 僅限隔離快照分開還原並重驗一次，保留首次�
     assert.doesNotMatch(result.notices.join(),/PRIVATE/);
     assert.deepEqual(result.diagnostics.map(d=>d.rule),final===2?['IDE0007']:[]);
     assert.equal(result.files.length,final===2?1:0);
+  }
+});
+
+/** 建立同名的 SDK 專案，測試快照內的方案合併與路徑對應。 */
+function solutionFixture(t) {
+  const root=sandbox(t);
+  const files=['a','b','c'].map(dir=>{
+    put(root,dir+'/App.csproj','<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');
+    return put(root,dir+'/App.cs','public class App {}');
+  });
+  const trace=files.map(f=>join(dirname(f),'obj','Debug','net8.0','App.GeneratedMSBuildEditorConfig.editorconfig')).join('\n');
+  return {root,files,trace,allowRestore:true,combineProjects:true};
+}
+
+test('暫存方案只納入受測專案且同名檔案保留各自的診斷',t=>{
+  const options=solutionFixture(t);
+  const original=put(options.root,'Existing.sln','unrelated');
+  put(options.root,'other/Other.csproj','<Project/>');
+  const calls=[];
+  const result=lintDotnet({...options,run(exe,args,opts){
+    const entry=args[2];
+    calls.push({entry,body:readFileSync(entry,'utf8'),args,opts});
+    const data=['a','b'].map((d,i)=>({FilePath:join(d,'App.cs'),FileChanges:[{DiagnosticId:'IDE0007',LineNumber:1,CharNumber:41,FormatDescription:(i?'error':'warning')+' IDE0007'}]}));
+    put(args.at(-1),'format-report.json',JSON.stringify(data));
+    return exited(2,options.trace);
+  }});
+  assert.equal(calls.length,1);
+  const [{entry,body,args,opts}]=calls;
+  assert.match(entry,/\.sln$/);
+  assert.notEqual(entry,original);
+  assert.equal(existsSync(entry),false);
+  assert.equal(readFileSync(original,'utf8'),'unrelated');
+  assert.doesNotMatch(body,/Other.csproj/);
+  for(const dir of ['a','b','c']){
+    assert.ok(body.includes(dir+'\\App.csproj'));
+    assert.ok(args.includes(join(dir,'App.cs')));
+  }
+  assert.equal(opts.timeoutMs,120000);
+  assert.equal(opts.env.MSBUILDDISABLENODEREUSE,'1');
+  assert.deepEqual(result.files,['a/App.cs','b/App.cs','c/App.cs']);
+  assert.deepEqual(result.diagnostics.map(d=>[d.path,d.severity,d.line,d.column]),[['a/App.cs','warning',1,41],['b/App.cs','error',1,41]]);
+});
+
+test('暫存方案還原失敗、漏載或報告不完整時逐專案重驗',t=>{
+  const options=solutionFixture(t);
+  for(const mode of ['restore','missing','report','partial']){
+    const calls=[];
+    const result=lintDotnet({...options,run(exe,args){
+      const file=args[2];
+      calls.push(file);
+      if(file.endsWith('.sln')){
+        if(mode==='restore')return exited(4);
+        if(mode==='partial'){
+          put(args.at(-1),'format-report.json',JSON.stringify([{FilePath:'a/App.cs',FileChanges:[{DiagnosticId:'IDE0007',Severity:'Warning'}]}]));
+          return exited(2);
+        }
+        if(mode==='report')put(args.at(-1),'format-report.json','{');
+        return exited(0,mode==='missing'?'':options.trace);
+      }
+      if(calls.length===2){
+        put(args.at(-1),'format-report.json',JSON.stringify([{FilePath:'App.cs',FileChanges:[{DiagnosticId:'IDE0007',Severity:'Error'}]}]));
+        return exited(2);
+      }
+      return exited(0);
+    }});
+    assert.equal(calls.length,4,mode);
+    assert.equal(existsSync(calls[0]),false);
+    assert.equal(result.diagnostics.length,1);
+    assert.equal(result.diagnostics[0].severity,'error');
+    assert.equal(result.files.length,3);
+  }
+});
+
+test('非快照、單專案、分層設定或自訂 MSBuild 仍走原檢查',t=>{
+  for(const mode of ['cli','one','sdk','nuget','props','solution','reference','nested','reverse']){
+    const options=solutionFixture(t);
+    if(mode==='cli')options.allowRestore=false;
+    if(mode==='one')options.files.length=1;
+    if(mode==='nested'||mode==='reverse'){
+      put(options.root,'Parent.csproj',readFileSync(join(options.root,'a/App.csproj'),'utf8'));
+      options.files.push(put(options.root,'Parent.cs','public class Parent {}'));
+      if(mode==='reverse')options.files.reverse();
+    }
+    if(mode==='sdk')put(options.root,'b/global.json','{}');
+    if(mode==='nuget')put(options.root,'a/NuGet.Config','<configuration/>');
+    if(mode==='props')put(options.root,'Directory.Build.props','<Project/>');
+    if(['solution','reference'].includes(mode))put(options.root,'a/App.csproj',readFileSync(join(options.root,'a/App.csproj'),'utf8').replace('</Project>',(mode==='solution'?'<PropertyGroup><Path>$(SolutionDir)</Path></PropertyGroup>':'<ItemGroup><ProjectReference Include="../b/App.csproj"/></ItemGroup>')+'</Project>'));
+    const calls=[];
+    lintDotnet({...options,run(exe,args){calls.push(args[2]);return exited(0);}});
+    assert.equal(calls.length,options.files.length,mode);
+    assert.ok(calls.every(entry=>entry.endsWith('.csproj')),mode);
+  }
+});
+
+test('實際 SDK 的暫存方案只檢查指定檔案，保留跨專案 warning 與 error',t=>{
+  const options=solutionFixture(t);
+  const {root}=options;
+  const sdk=runTool('dotnet',['--list-sdks']).stdout.toString().match(/^(8\.0\.\d+) /m)?.[1];
+  if(!sdk){t.skip('缺少 .NET 8 SDK');return;}
+  put(root,'global.json',JSON.stringify({sdk:{version:sdk,rollForward:'latestPatch'}}));
+  put(root,'NuGet.Config','<configuration><packageSources><clear /></packageSources></configuration>');
+  for(const dir of ['a','b','c']){
+    const severity=dir==='a'?'warning':'error';
+    put(root,dir+'/.editorconfig','root = true\n[*.cs]\ncsharp_style_var_for_built_in_types = true:'+severity+'\ndotnet_diagnostic.IDE0007.severity = '+severity+'\n');
+    const source='public class App { public int Count() { int total = 1; return total; } }\n';
+    if(dir!=='c')put(root,dir+'/App.cs',source);
+    put(root,dir+'/Other.cs',source.replace('class App','class Other'));
+  }
+  const calls=[];
+  const result=lintDotnet({...options,run(exe,args,opts){
+    calls.push(args[2]);
+    return runTool(exe,args,{...opts,env:{...opts?.env,DOTNET_CLI_HOME:root,NUGET_PACKAGES:join(root,'packages'),NUGET_HTTP_CACHE_PATH:join(root,'http'),DOTNET_CLI_TELEMETRY_OPTOUT:'1',DOTNET_NOLOGO:'1'}});
+  }});
+  assert.deepEqual(result.notices,[]);
+  assert.equal(calls.length,1);
+  assert.match(calls[0],/\.sln$/);
+  assert.equal(existsSync(calls[0]),false);
+  assert.deepEqual(result.diagnostics.map(d=>[d.path,d.rule,d.severity]).sort(),[['a/App.cs','IDE0007','warning'],['b/App.cs','IDE0007','error']]);
+});
+
+test('套件帶入自訂建置資產或無法查證資產時必須逐專案重驗',t=>{
+  for(const kind of ['build','buildTransitive','unknown','lib']){
+    const options=solutionFixture(t);
+    const entry=join(options.root,'b/App.csproj');
+    writeFileSync(entry,readFileSync(entry,'utf8').replace('</Project>','<ItemGroup><PackageReference Include="Example" Version="1.0.0"/></ItemGroup></Project>'));
+    const calls=[];
+    const result=lintDotnet({...options,run(exe,args){
+      calls.push(args[2]);
+      if(args[2].endsWith('.sln')){
+        if(kind!=='unknown'){
+          const files=[kind==='lib'?'lib/net8.0/Example.dll':kind+'/Example.targets'];
+          put(options.root,'b/obj/project.assets.json',JSON.stringify({libraries:{'Example/1.0.0':{type:'package',files}}}));
+        }
+        return exited(0,options.trace);
+      }
+      return exited(0);
+    }});
+    assert.equal(calls.length,kind==='lib'?1:4,kind);
+    assert.equal(result.files.length,3);
   }
 });

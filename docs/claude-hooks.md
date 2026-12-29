@@ -34,9 +34,31 @@ Hook 以 Claude 啟動目錄為基準，在 Git 工作區內也涵蓋同一儲�
 | Hook | 觸發 | 範圍 |
 | --- | --- | --- |
 | `post-edit.mjs` | PostToolUse，`Edit\|Write\|MultiEdit` | 使用專案已安裝的 Prettier 排版，C# 用 `dotnet format whitespace`。只檢查 C# 新增或修改行的命名。專案模式對適用的 TypeScript／HTML 執行 ESLint，通用模式用輕量命名檢查。診斷回饋於工具結果。 |
-| `commit-gate.mjs` | PreToolUse，PowerShell 或 Bash（`if: Bash(*git*commit*)`） | 專案模式由索引檢查版控規範、已暫存產物與程式碼。檢出確認的 error 或同步漂移時拒絕提交，warning 只回報。C# 提交檢查適用主對話；有 `agent_id` 的子代理與隊友略過 C# 檢查，仍檢查適用的 TypeScript、HTML 和同步。 |
+| `commit-gate.mjs` | PreToolUse，PowerShell 或 Bash（`if: Bash(*git*commit*)`） | 專案模式由索引檢查版控規範、已暫存產物與程式碼。檢出確認的 error 或同步漂移時拒絕提交，必要檢查逾時時詢問，單純 warning 只回報。C# 提交檢查適用主對話；有 `agent_id` 的子代理與隊友略過 C# 檢查，仍檢查適用的 TypeScript、HTML 和同步。 |
 
-索引缺少專案規範時以通用模式放行。專案模式即使沒有相關的已暫存程式碼，也會核對產物。工具缺少、逾時、設定或快照無法讀取時回報未完成的檢查。其餘檢查若已確認有 error 或同步漂移，仍會拒絕。`git commit -a`、指定路徑、互動式提交，或在同一指令先更新索引再提交等形式，當次放行並提示改成分開暫存及提交。先用 `git diff --cached` 核對候選，再用一般 `git commit` 讓索引檢查生效。
+索引缺少專案規範時以通用模式放行。專案模式即使沒有相關的已暫存程式碼，也會核對產物。工具缺少、設定或快照無法讀取時回報未完成的檢查。其餘檢查若已確認有 error 或同步漂移，仍會拒絕。`git commit -a`、指定路徑、互動式提交，或在同一指令先更新索引再提交等形式，當次放行並提示改成分開暫存及提交。先用 `git diff --cached` 核對候選，再用一般 `git commit` 讓索引檢查生效。
+
+### 多個 C# 專案的快照檢查
+
+兩個以上適用的獨立 SDK 專案會在索引快照內合併成一個暫存 `.sln`，一次執行 `dotnet format style`。方案只收錄本次受測專案，`--include` 使用相對於快照根的檔名。原有方案可能漏列專案，因此不會直接借用或覆寫。暫存方案隨檢查清除，受測工作樹不會建立方案或 obj/bin。
+
+合併適用於使用預設編譯項目、單一 `netX.Y` 目標的簡單 `Microsoft.NET.Sdk` 專案，可含 Nullable、ImplicitUsings 和一般固定版本套件參照。若專案目錄相互巢狀，或含其他 MSBuild 設定、專案參照、分層 global.json 或 NuGet.Config，或無法安全表示路徑，整批沿用逐專案模式。CLI 一般檢查不合併。
+
+方案檢查核對每個專案載入的 SDK EditorConfig 路徑，以及還原清單內的直接與間接套件。若套件包含建置資產、分析器或內容檔，會回到逐專案檢查。若無法確認涵蓋、還原失敗或報告無法判讀，就在同一個 150 秒預算內逐專案重驗。方案本身逾時則回報未驗檔案。已確認的 error 優先，重驗的 warning 不會覆蓋 error。
+
+### 提交檢查逾時與手動重驗
+
+Bash 和 PowerShell 共用 150 秒檢查時限，宿主維持 180 秒，預留 30 秒清理快照與輸出決策。從解析指令起計時，Git、索引快照、ESLint 和所有 .NET 專案共用剩餘時間。ESLint 每組最多 30 秒，.NET 每組最多 120 秒，含首次 format 的隱含還原、結束碼 4 時的 restore 和重驗。單次工具逾時或總時間用盡而未驗完時回傳 `ask`。已確認的 error 或同步漂移優先回傳 `deny`。
+
+回覆列出前 16 個未驗檔案及其餘數量。若 Git 取得索引前就逾時，請先用 `git diff --cached --name-only` 確認範圍。手動重驗請建立空的暫存目錄，從倉庫根目錄用 `git checkout-index --all --prefix=../gate-copy/` 匯出索引（改用實際空目錄，保留尾端斜線）。在副本備妥專案依賴，分別進入各未驗檔案所屬的專案目錄執行適用的命令。避免在原工作樹執行還原，以免寫入原專案的 obj 或 bin。
+
+```sh
+dotnet restore
+dotnet format style --no-restore --verify-no-changes --severity info
+npx --no-install eslint .
+```
+
+Hook 將 SDK 家目錄、NuGet HTTP 快取和新還原套件放在快照。既有的絕對路徑 `NUGET_PACKAGES`（未設定時為家目錄下的 `.nuget/packages`）若為可用目錄，會加入 `NUGET_FALLBACK_PACKAGES`，讓 NuGet 可直接使用已展開的套件。未命中時仍需從設定來源還原，新增套件隨快照清理。這會讓檢查結果依賴使用者快取的內容及完整性。備援目錄沒有作業系統的唯讀保護，專案設定及建置程式仍以本機帳號執行，僅限可信任的專案及套件。
 
 編輯後的 ESLint 快取位於當前 Git worktree 根的 `.eslintcache`，即使多個 worktree 共用依賴也各自建立快取。首次導入時檢查此路徑已加入 `.gitignore`。安裝時依正式切換步驟移除重疊的 `auto-format.js` 設定。 [正式環境切換](migration.md#claude-hooks-正式環境切換)
 
