@@ -75,7 +75,7 @@ codex plugin list --json
 
 [全部技能](skills/) · [專案規範](AGENTS.md) · [匯入私人技能](skills/custom-skills/SKILL.md)
 
-要在純暫存或完整提交後[沿用審查證據](skills/delivery-review/references/reuse.md)，先以 `--capture` 固定基準。用 `--check-equivalence` 預覽，逐項核准後才用 `--reuse`。目標前進不自動沿用，`--verify` 只接受精確紀錄。
+要在純暫存或完整提交後[沿用審查證據](skills/delivery-review/references/reuse.md)，先以 `--capture` 固定基準。用 `--check-equivalence` 預覽，逐項核准後才用 `--reuse`。[同樹直線前進](skills/delivery-review/references/target-advance.md)須另行選用，`--verify` 只接受精確紀錄。
 
 ## Hook 啟用
 

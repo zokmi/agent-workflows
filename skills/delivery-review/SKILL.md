@@ -32,7 +32,7 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一
 
 兩端都依 [Git 推送檢查](../development-workflow/references/git-push.md) 核對 `branchPolicy`。issue 為字串或 null，feature、hotfix 僅描述分支名稱，實際必審項目看合併風險旗標後的 reviews。無明確單號或與預定訊息不符時先確認。分支推斷不授權提交。
 
-要沿用時先依[操作指引](references/reuse.md)執行 `--capture`，候選變更後先 `--check-equivalence`，核准後才 `--reuse`。首次固定依[等價核對規則](references/equivalence.md)保存基準。唯讀、無寫入授權或無證據區時只在對話回報去敏候選與清單摘要，日後無法重建就重審。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
+[目標同樹前進](references/target-advance.md)須從首次固定明確選用。要沿用時先依[操作指引](references/reuse.md)執行 `--capture`，候選變更後先 `--check-equivalence`，核准後才 `--reuse`。首次固定依[等價核對規則](references/equivalence.md)保存基準。唯讀、無寫入授權或無證據區時只在對話回報去敏候選與清單摘要，日後無法重建就重審。SHA-256 指紋包含倉庫、工作樹、分支、HEAD、目標 commit、merge base、審查清單、索引和工作樹 Git 差異，以及未忽略新檔的路徑、模式與內容。工具不判讀檔案業務語意。另核對忽略的交付產物、子模組內部變更和外部來源，逐項記錄版本或雜湊。審查期間避免改動候選。
 
 ### 規劃原生與等效審查
 

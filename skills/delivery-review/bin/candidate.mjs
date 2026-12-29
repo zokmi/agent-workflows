@@ -19,10 +19,14 @@ try {
   let proofs;
   let capture = false;
   let preview = false;
+  let allowAdvance = false;
+  let targetEvidence;
   let baseline, reuse, proofFiles;
   while (args.length) {
     const arg = args.shift();
     if (arg === '--capture' && !capture) capture = true;
+    else if (arg === '--allow-target-advance' && !allowAdvance) allowAdvance = true;
+    else if (arg === '--target-evidence' && targetEvidence === undefined) targetEvidence = args.shift() ?? '';
     else if (arg === '--check-equivalence' && !preview) preview = true;
     else if (arg === '--baseline' && !baseline) baseline = args.shift() ?? '';
     else if (arg === '--reuse' && !reuse) reuse = args.shift() ?? '';
@@ -69,6 +73,8 @@ try {
   if ((agent || reviewers || checks || reviewChecks) && !(agent && (reviewers || checks || reviewChecks) && session)) throw new Error('請指定端別、健檢資料與會話清單');
   if ((session && capabilities) || (allowed.size && !session)) throw new Error('須單獨使用會話清單');
   const writing = !!(baseline || reuse);
+  if (allowAdvance !== (targetEvidence !== undefined) || (allowAdvance &&
+      (!targetEvidence || !(capture || preview || writing)))) throw new Error('目標核對參數錯誤');
   for (const hash of [baseline, reuse]) {
     if (hash !== undefined && !/^[a-f0-9]{64}$/.test(hash)) throw new Error('指紋錯誤');
   }
@@ -89,7 +95,7 @@ try {
     if (evidence) output = evidence;
     if (!evidence || evidence.commitReady === false) process.exitCode = 1;
   } else if (capture || preview || writing) {
-    output = processDelivery(base, flags, result, { baseline, proofs, reuse, preview, auth });
+    output = processDelivery(base, flags, result, { baseline, proofs, reuse, preview, auth, targetEvidence });
     if (preview && !output.equivalent) process.exitCode = 1;
   } else if (proofs) record(base, flags, result, proofs);
   console.log(JSON.stringify(output, null, 2));

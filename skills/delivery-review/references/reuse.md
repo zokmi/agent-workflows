@@ -56,7 +56,7 @@ node "<技能目錄>/bin/candidate.mjs" origin/develop --verify
 
 - staging-only 要求同 HEAD、同交付內容，正式沿用時索引樹須等於交付樹。提交只用單獨的 git commit 或 git commit -m 搭配靜態訊息。
 - full-commit 限原 HEAD 的單一直接子提交，且提交樹、索引與完整交付內容一致。禁止以此處理 amend、rebase、cherry-pick、合併、空提交或拆分提交。父節點與樹無法證明操作來源，歷程有疑義時停止。
-- 只比對本機解析的目標。推送前另查遠端新鮮度。目標 ref、commit 或共同祖先改變一律停止自動沿用，即使目標樹相同也須另行核對。
+- 只比對本機解析的目標。推送前另查遠端新鮮度。目標 ref 或共同祖先改變須重審。預設拒絕目標 commit 改變。若需核對[同樹直線前進](target-advance.md)，從首次固定就要選用 v3。
 - 有衝突、特殊索引旗標、子模組、自訂 filter、LFS、無法讀取的路徑或非標準索引環境時，改走人工核對或重審。操作期間避免其他程序修改索引、檔案、報告及分支。
 - core.fileMode=false 時，僅用 git update-index --chmod 改變索引執行位元，無法從工作樹重建該模式。此情境不支援自動沿用，須人工核對實際索引模式與已審範圍，不能證明時重審。
 

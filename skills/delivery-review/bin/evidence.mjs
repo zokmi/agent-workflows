@@ -2,7 +2,7 @@ import { branchPolicy } from './branch.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { deliveryTree, digest, reject } from './delivery-tree.mjs';
-import { compareDelivery } from './equivalence.mjs';
+import { compareAdvanced, compareDelivery } from './equivalence.mjs';
 import { lstatSync, readFileSync, readlinkSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -96,11 +96,14 @@ export function readEvidence() {
   if (!data || typeof data.base !== 'string' || !data.base || data.base.startsWith('-') ||
       !Array.isArray(data.flags) || data.flags.some(flag => !options.includes(flag)) ||
       !/^[a-f0-9]{64}$/.test(data.fingerprint)) reject('invalid-evidence');
-  if (data.schemaVersion === 2) {
+  if (data.schemaVersion === 2 || data.schemaVersion === 3) {
     const { checksum, ...body } = data;
     if (digest(body) !== checksum || data.current?.fingerprint !== data.fingerprint ||
         data.baseline !== digest(data.original) || !valid(data.original, data.proofs) ||
         !Number.isFinite(data.expires) || data.expires <= Date.now()) reject('invalid-or-expired-evidence');
+    if (data.schemaVersion === 3 && (!data.original.targetState || !data.current.targetState ||
+        data.original.targetState.advanceCount !== 0 || data.original.targetState.policyDigest !== data.reviewContext?.policyDigest ||
+        data.current.targetState.policyDigest !== data.reviewContext?.policyDigest)) reject('invalid-evidence');
   } else if (Object.keys(data).sort().join(',') !== 'base,fingerprint,flags,proofs') reject('invalid-evidence');
   return data;
 }
@@ -131,8 +134,8 @@ export function record(base, flags, result, proofs) {
 }
 
 /** 在候選已定位到工作樹根目錄後取得完整交付基準。 */
-export function capture(base, flags, result) {
-  return { ...result, base, flags: [...flags].sort(), ...deliveryTree() };
+export function capture(base, flags, result, inspect) {
+  return { ...result, base, flags: [...flags].sort(), ...deliveryTree(inspect) };
 }
 
 /** 驗證已保存的精確候選。無紀錄回傳 null，紀錄失效回傳 false，絕不自動沿用。 */
@@ -147,10 +150,18 @@ export function verified(cwd, expected, request) {
     const result = snapshot(base, selected);
     if ((expected && expected.fingerprint !== result.fingerprint) ||
         fingerprint !== result.fingerprint || !valid(result, proofs)) return false;
-    if (data.schemaVersion === 2) {
+    if (data.schemaVersion === 2 || data.schemaVersion === 3) {
       if (request && (request.base !== base || digest([...request.flags].sort()) !== digest(flags))) return false;
       const now = capture(base, selected, result);
-      if (digest(now) !== digest(data.current) || !compareDelivery(data.original, now).equivalent) return false;
+      if (data.schemaVersion === 3) {
+        // 僅核對上次已批准的目標，不能在 verify 或 Hook 中接受另一次前進。
+        const state = data.current.targetState;
+        if (state.ref !== line('rev-parse','--symbolic-full-name','--verify','--end-of-options',base) ||
+            state.tree !== line('rev-parse','--verify',result.target+'^{tree}')) return false;
+        now.targetState = state;
+        if (!compareAdvanced(data.original, data.current, now).equivalent) return false;
+      } else if (!compareDelivery(data.original, now).equivalent) return false;
+      if (digest(now) !== digest(data.current)) return false;
       result.commitReady = now.indexTree === now.deliveryTree;
       result.pushReady = result.commitReady && now.headTree === now.deliveryTree;
     }

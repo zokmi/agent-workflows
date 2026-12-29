@@ -39,7 +39,7 @@ function rawDigest(entries, paths) {
 }
 
 /** 在獨立索引和暫存物件庫計算實際索引樹與完整交付樹，不改動原索引或工作檔。 */
-export function deliveryTree() {
+export function deliveryTree(inspect) {
   if (['GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES',
     'GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR'].some(name => process.env[name])) reject('unsupported-environment');
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' };
@@ -74,7 +74,9 @@ export function deliveryTree() {
     run(['add','-A','--','.']);
     const deliveryTree = line('write-tree');
     const raw = rawDigest(names(run(['ls-files','--stage','-z'])), paths);
-    return { headTree, parents: parents ? parents.split(' ') : [], indexTree, deliveryTree, rawDigest: raw };
+    const result = { headTree, parents: parents ? parents.split(' ') : [], indexTree, deliveryTree, rawDigest: raw };
+    if (inspect) result.targetState = inspect({ run, line, temp, objects, deliveryTree });
+    return result;
   } finally {
     rmSync(temp,{ recursive:true, force:true });
   }
