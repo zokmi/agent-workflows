@@ -1,3 +1,4 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
@@ -69,11 +70,16 @@ function check(stage, version, reviewed, runId, prNumber) {
   return { stage, sha, version, blockers, next: blockers.length ? null : next[stage] };
 }
 
-try {
-  const report = check(...process.argv.slice(2));
-  console.log(JSON.stringify(report));
-  if (report.blockers.length) process.exitCode = 1;
-} catch {
-  console.error('請核對階段、版本、已審 SHA、Git 引用、manifest 及標準輸入的 GitHub 快照');
-  process.exitCode = 2;
+rejectDirectEntry(import.meta, 'release-check');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    const report = check(...process.argv.slice(2));
+    console.log(JSON.stringify(report));
+    if (report.blockers.length) process.exitCode = 1;
+  } catch {
+    console.error('請核對階段、版本、已審 SHA、Git 引用、manifest 及標準輸入的 GitHub 快照');
+    process.exitCode = 2;
+  }
 }

@@ -81,9 +81,9 @@ test('B1 compare 與 candidate 共用嚴格判定、拒絕缺參數，輸出不�
   Object.assign(env,{HOME:dir,USERPROFILE:dir,XDG_CONFIG_HOME:dir,GIT_CONFIG_NOSYSTEM:'1',
     GIT_CONFIG_GLOBAL:join(dir,'empty.gitconfig'),GIT_ALLOW_PROTOCOL:'file'});
   const run=(file,...args)=>spawnSync(file,args,{cwd:dir,encoding:'utf8',env});
-  const cli=(path,...args)=>run(process.execPath,fileURLToPath(new URL('../skills/'+path,import.meta.url)),...args);
-  const roster=(...args)=>cli('agent-roster/bin/agent-roster.mjs','compare','--home',dir,'--project',dir,...args);
-  const candidate=(...args)=>cli('delivery-review/bin/candidate.mjs','main','--feature',...args);
+  const cli=(path,...args)=>run(process.execPath,fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url)),path,...args);
+  const roster=(...args)=>cli('agent-roster','compare','--home',dir,'--project',dir,...args);
+  const candidate=(...args)=>cli('delivery-review','main','--feature',...args);
   const session=put('session','code-review,security-review');
   const checks=put('checks',JSON.stringify([{...native,checkedAt:new Date().toISOString()}]));
   const args=['--review-checks',checks];
@@ -106,7 +106,7 @@ test('B1 compare 與 candidate 共用嚴格判定、拒絕缺參數，輸出不�
   const b=JSON.parse(delivery.stdout).plan;
   assert.deepEqual(a.slice(0,b.length),b);
   assert.deepEqual(b.map(x=>x.route),['native','pending','pending']);
-  const report=(...args)=>cli('agent-roster/bin/agent-roster.mjs','report',...args);
+  const report=(...args)=>cli('agent-roster','report',...args);
   const checked=put('checked.json',compare.stdout);
   const raw=put('raw.json',roster('--claude-available',session).stdout);
   const summary=report(checked);

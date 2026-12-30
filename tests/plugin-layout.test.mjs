@@ -108,7 +108,7 @@ test('Claude 只匯入共用政策，開發流程委派審查與收尾細節給�
   assert.doesNotMatch(workflow, /## 審查能力的替代/);
   for (const rule of ['coding-style check', '等效', '獨立', '待審', '首次提交']) assert.ok(review.includes(rule), rule);
   assert.ok(lifecycle.includes('worktree.md'));
-  assert.ok(lifecycle.includes('ci-watch.mjs'));
+  assert.ok(lifecycle.includes('agent-workflows ci-watch'));
 });
 
 test('開發流程在 DTO 欄位變更時也指向權限檢查指南', async () => {

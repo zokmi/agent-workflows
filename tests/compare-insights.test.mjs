@@ -42,8 +42,8 @@ test('宿主、手動、腳本及 MCP 分開，拒絕重複觀測和命令',t=>{
   const row = {agent:'codex',name:'push-review',mode:'manual',outcome:'passed'};
   const checks = [row,{...row,mode:'host',outcome:'unknown'},{...row,mode:'script'},
     {...row,mode:'mcp',name:'mcp__demo__read',outcome:'blocked'}];
-  const cli = fileURLToPath(new URL('../skills/agent-roster/bin/agent-roster.mjs',import.meta.url));
-  const data = JSON.parse(execFileSync(process.execPath,[cli,'compare','--home',home,'--project',home,
+  const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url));
+  const data = JSON.parse(execFileSync(process.execPath,[cli,'agent-roster','compare','--home',home,'--project',home,
     '--execution-checks',put('checks.json',checks)]));
   assert.equal(data.execution[1].prerequisite,'unregistered');
   assert.equal(data.execution[3].outcome,'blocked');
@@ -77,9 +77,9 @@ test('混合規則標出受管區及手寫行號，不輸出原文',t=>{
 test('案例預覽按身分處理改名、內容更新、漏列和失效，不帶出私人名稱',t=>{
   const {put} = fixture(t);
   const rows = ['old','edit','absent'].map((s,i)=>({project:'PRIVATE',file:s+'.md',identity:String(i).repeat(64),sha256:'e'.repeat(64),topic:'bdd'}));
-  const cli = fileURLToPath(new URL('../skills/custom-skills/bin/custom-skills.mjs',import.meta.url));
+  const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url));
   const current = [{...rows[0],file:'new.md'},{...rows[1],sha256:'a'.repeat(64)},rows[2]];
-  const output = execFileSync(process.execPath,[cli,'case-preview',put('new.json',{records:current}),
+  const output = execFileSync(process.execPath,[cli,'custom-skills','case-preview',put('new.json',{records:current}),
     '--baseline',put('old.json',{records:rows}),'--topic','bdd','--catalog',
     put('catalog.md','- PRIVATE old.md\n- PRIVATE edit.md\n- PRIVATE gone.md')],{encoding:'utf8'});
   assert(!output.includes('PRIVATE'));

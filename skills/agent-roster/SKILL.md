@@ -5,7 +5,7 @@ description: 自動偵測已安裝的插件、技能與子代理，比對工作�
 
 # 工作流與子代理配置
 
-先自動偵測環境並健檢工作流，再依結果產生子代理，最後把修正與新子代理接回工作流。所有寫入都要先取得使用者同意。範本、觸發條件與佔位符見 [catalog.md](references/catalog.md)，健檢結果的判讀見 [workflow-audit.md](references/workflow-audit.md)，產生專案層級子代理前依 [project-probe.md](references/project-probe.md) 探測專案。下文以 `agent-roster` 代表 `node "<本技能目錄>/bin/agent-roster.mjs"`，需要 Node.js 20 以上。
+先自動偵測環境並健檢工作流，再依結果產生子代理，最後把修正與新子代理接回工作流。所有寫入都要先取得使用者同意。範本、觸發條件與佔位符見 [catalog.md](references/catalog.md)，健檢結果的判讀見 [workflow-audit.md](references/workflow-audit.md)，產生專案層級子代理前依 [project-probe.md](references/project-probe.md) 探測專案。下文以 `agent-roster` 代表 `agent-workflows agent-roster`，需要 Node.js 20 以上。
 
 使用者只要求健檢或修正工作流時，執行第 1、2、7 節；只要求產生子代理時，仍先執行第 1 節，再從第 3 節開始。
 

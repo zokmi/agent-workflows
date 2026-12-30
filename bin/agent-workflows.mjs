@@ -35,7 +35,7 @@ function findPython() {
 }
 
 /** 只解析首個參數，其餘交由原工具處理。 */
-function main([name, ...args]) {
+async function main([name, ...args]) {
   if (name === undefined || name === '--help' || name === '-h') {
     console.log('用法：agent-workflows <指令> [參數…] 或 agent-workflows --version\n');
     for (const [key, [, description]] of commands) console.log('  ' + key.padEnd(20) + description);
@@ -50,17 +50,34 @@ function main([name, ...args]) {
     console.error('未知指令，請執行 agent-workflows --help 查看用法。');
     return 2;
   }
-  const script = fileURLToPath(new URL('../skills/' + command[0], import.meta.url));
-  const runtime = name === 'collect-packages' ? findPython() : [process.execPath];
+  if (name === 'coding-style' && Number(process.versions.node.split('.')[0]) < 20) {
+    console.log('coding-style 需要 Node.js 20 以上，已略過執行。');
+    return 0;
+  }
+  const script = new URL('../skills/' + command[0], import.meta.url);
+  if (name !== 'collect-packages') {
+    // 工具沿用 Node 的 argv、標準串流及訊號，僅移除分派用的子指令。
+    process.argv.splice(2, 1);
+    const { runCommand } = await import(script.href);
+    await runCommand();
+    return process.exitCode ?? 0;
+  }
+  const runtime = findPython();
   if (!runtime) {
     console.error('找不到可執行的 Python 3，請安裝並加入 PATH。');
     return 2;
   }
   const [executable, ...flags] = runtime;
-  const result = spawnSync(executable, [...flags, script, ...args], { stdio: 'inherit' });
+  const launch = "import runpy,sys; sys.argv.pop(0); runpy.run_path(sys.argv[0])['run_command']()";
+  const result = spawnSync(executable, [...flags, '-c', launch, fileURLToPath(script), ...args], { stdio: 'inherit' });
   if (result.error) console.error('無法啟動工具：' + result.error.message);
   if (result.signal) process.kill(process.pid, result.signal);
   return result.status ?? 2;
 }
 
-process.exitCode = main(process.argv.slice(2));
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch {
+  console.error('無法啟動工具，請檢查 CLI 安裝。');
+  process.exitCode = 2;
+}

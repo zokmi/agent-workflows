@@ -8,7 +8,7 @@ import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const entry = fileURLToPath(new URL('../bin/coding-style.mjs', import.meta.url));
+const entry = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/projects/', import.meta.url));
 
 /** 建立隔離的個人與專案目錄。 @param {import('node:test').TestContext} t */
@@ -25,7 +25,7 @@ function setup(t) {
 
   /** 在暫存專案內執行實際 CLI。 @param {string[]} args @param {string} [input] @param {string} [cwd] @param {NodeJS.ProcessEnv} [selectedEnv] */
   function cli(args, input = '', cwd = root, selectedEnv = env) {
-    const result = spawnSync(process.execPath, [entry, ...args], { cwd, env: selectedEnv, input, encoding: 'utf8', timeout: 20000 });
+    const result = spawnSync(process.execPath, [entry, 'coding-style', ...args], { cwd, env: selectedEnv, input, encoding: 'utf8', timeout: 20000 });
     assert.ifError(result.error);
     return result;
   }
@@ -263,7 +263,7 @@ test('Node 低於 20 先顯示提示，即使沒有安裝核心模組', (t) => {
   const { root, env, put } = setup(t);
   put('standalone.mjs', readFileSync(entry));
   const simulatedVersion = 'data:text/javascript,Object.defineProperty(process.versions,"node",{value:"18.0.0"})';
-  const output = spawnSync(process.execPath, ['--import', simulatedVersion, join(root, 'standalone.mjs'), 'status'], {
+  const output = spawnSync(process.execPath, ['--import', simulatedVersion, join(root, 'standalone.mjs'), 'coding-style', 'status'], {
     cwd: root, env, timeout: 20000, encoding: 'utf8',
   });
   assert.ifError(output.error);

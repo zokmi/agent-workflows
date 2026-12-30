@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const cli = fileURLToPath(new URL('../skills/delivery-review/bin/candidate.mjs',import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url));
 /** 產生合成報告及環境摘要。 */
 export const digest = value => createHash('sha256').update(value).digest('hex');
 
@@ -30,7 +30,7 @@ export function fixture(t) {
   git('config','user.email','test@example.org');
   write('file','before\n'); write('deleted','old'); write('rename','move');
   git('add','.'); git('commit','-m','initial'); git('switch','-c','dev');
-  const run = (...args) => spawnSync(process.execPath,[cli,'main',...args],{cwd,env,encoding:'utf8'});
+  const run = (...args) => spawnSync(process.execPath,[cli, 'delivery-review','main',...args],{cwd,env,encoding:'utf8'});
   const ok = (...args) => {
     const r=run(...args);
     assert.equal(r.status,0,r.stderr+r.stdout);
@@ -54,5 +54,5 @@ export function fixture(t) {
     ok('--expect',s.fingerprint,'--baseline',s.baseline,...auth,'--record',proof);
     return s.fingerprint;
   };
-  return {git,write,cwd,run,ok,save,hook,evidence,auth,outside,context,check,proof};
+  return {git,write,cwd,env,run,ok,save,hook,evidence,auth,outside,context,check,proof};
 }

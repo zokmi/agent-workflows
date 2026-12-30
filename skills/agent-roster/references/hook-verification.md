@@ -1,6 +1,6 @@
 # Hook 把關用途
 
-兩端執行 `node "<技能絕對路徑>/bin/agent-roster.mjs" compare`，核對 hookCoverage.purposes。configured 是在對應事件辨識到直接由 Node 執行已知腳本的登記數，涵蓋提交單號、提交與推送審查、編輯與提交風格、工作樹移除、相依目錄及快取清理。configuredOnly 顯示僅一端有登記。unclassified 是未能分類的命令筆數。設定來源包括 Claude 已啟用插件及設定、Codex hooks.json，未涵蓋所有原生能力。
+兩端執行 `agent-workflows agent-roster compare`，核對 hookCoverage.purposes。configured 是在對應事件辨識到直接由 Node 執行已知腳本的登記數，涵蓋提交單號、提交與推送審查、編輯與提交風格、工作樹移除、相依目錄及快取清理。configuredOnly 顯示僅一端有登記。unclassified 是未能分類的命令筆數。設定來源包括 Claude 已啟用插件及設定、Codex hooks.json，未涵蓋所有原生能力。
 
 在獲准的隔離環境以合成案例確認應攔能攔、應放能放。可把當輪結果以 `--hook-checks <本機 JSON>` 加入 compare，逐端逐用途僅一筆。purpose 沿用輸出代碼，observed 僅接受 passed、failed、unknown。
 
@@ -40,7 +40,7 @@ verifiedOnly 表示僅該端提供已通過的實測，另一端可能尚未測�
 ```
 
 ```sh
-node "<技能絕對路徑>/bin/agent-roster.mjs" compare --hook-checks checks.json --claude-session-id cc1 --codex-session-id cx1
+agent-workflows agent-roster compare --hook-checks checks.json --claude-session-id cc1 --codex-session-id cx1
 ```
 
 | 用途 | 正反案例 |

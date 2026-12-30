@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const cli = fileURLToPath(new URL('../skills/custom-skills/bin/custom-skills.mjs',import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url));
 
 /** 只使用隔離目錄及合成技能。 */
 function fixture(t) {
@@ -21,7 +22,7 @@ function fixture(t) {
     writeFileSync(path,value);
   };
   put(join(source,'SKILL.md'),doc);
-  const run = (...args) => spawnSync(process.execPath,[cli,...args,'--home',home],{cwd:project,encoding:'utf8'});
+  const run = (...args) => spawnSync(process.execPath,[cli, 'custom-skills',...args,'--home',home],{cwd:project,encoding:'utf8'});
   const ok = (...args) => {
     const result = run(...args);
     assert.equal(result.status,0,result.stderr);
@@ -630,9 +631,9 @@ test('直接安裝只提供管理技能，兩端都可以驗證和選擇性載�
     const root = join(home,dir,'skills');
     assert.equal(existsSync(join(root,'example-workflow')),false);
     assert.equal(existsSync(join(root,'skill-template')),false);
-    const installed = join(root,'custom-skills/bin/custom-skills.mjs');
+    const installed = installedCli(root);
     const call = (...args) => {
-      const r = spawnSync(process.execPath,[installed,...args,'--home',home],{encoding:'utf8'});
+      const r = spawnSync(process.execPath,[installed,'custom-skills',...args,'--home',home],{encoding:'utf8'});
       assert.equal(r.status,0,r.stderr);
       return JSON.parse(r.stdout);
     };
@@ -654,7 +655,7 @@ test('直接安裝只提供管理技能，兩端都可以驗證和選擇性載�
     const {digest} = call('backup',file);
     call('backup',file,'--expect',digest,'--apply');
     const other = fixture(t);
-    const result = spawnSync(process.execPath,[installed,'restore',file,'--home',other.home,
+    const result = spawnSync(process.execPath,[installed,'custom-skills','restore',file,'--home',other.home,
       '--expect',digest,'--apply'],{encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);
     assert.equal(existsSync(join(other.home,dir,'skills/example-workflow/SKILL.md')),true);

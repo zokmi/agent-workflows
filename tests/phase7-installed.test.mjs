@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ test('兩端安裝副本共用核准清單，審查、會話和 Hook 證據分�
   t.after(()=>rmSync(home,{recursive:true,force:true}));
   /** 在合成家目錄執行已安裝的 CLI，所有證據只供本次測試。 */
   function invoke(file,...args) {
-    const r=spawnSync(process.execPath,[file,...args],{cwd:home,encoding:'utf8',
+    const r=spawnSync(process.execPath,[...file,...args],{cwd:home,encoding:'utf8',
       env:{...process.env,HOME:home,USERPROFILE:home}});
     assert.equal(r.status,0,r.stderr);
     return r.stdout;
@@ -21,7 +22,7 @@ test('兩端安裝副本共用核准清單，審查、會話和 Hook 證據分�
     writeFileSync(path,typeof data==='string'?data:JSON.stringify(data));
     return path;
   };
-  invoke(fileURLToPath(new URL('../scripts/install.mjs',import.meta.url)),'--install-root',home);
+  invoke([fileURLToPath(new URL('../scripts/install.mjs',import.meta.url))],'--install-root',home);
   const root=join(home,'projects');
   mkdirSync(join(root,'demo/memory'),{recursive:true});
   put('projects/demo/memory/a.md','A');
@@ -38,9 +39,9 @@ test('兩端安裝副本共用核准清單，審查、會話和 Hook 證據分�
   let active;
   for(const folder of ['.claude','.agents']){
     const skills=join(home,folder,'skills');
-    const memory=(action,...args)=>JSON.parse(invoke(join(skills,'custom-skills/bin/custom-skills.mjs'),
+    const memory=(action,...args)=>JSON.parse(invoke([installedCli(skills),'custom-skills'],
       action,file,'--home',home,'--memory-root',root,...args));
-    const report=JSON.parse(invoke(join(skills,'agent-roster/bin/agent-roster.mjs'),'compare','--project',home,
+    const report=JSON.parse(invoke([installedCli(skills),'agent-roster'],'compare','--project',home,
       '--home',home,'--claude-available',names,'--available',names,'--reviewers',reviewers,'--review-checks',checks,
       '--claude-session-id','cc-new','--codex-session-id','cx-new','--hook-checks',hooks));
     assert.equal(report.claude.reviewPlan[0].route,'equivalent');

@@ -20,7 +20,7 @@ description: Use when asked to list, inventory, or audit third-party packages, d
 1. **確認範圍**：問清楚入口（例如 `webAPI/App.Api/App.Api.csproj`、`frontend/package.json`，或兩者都要），記下分析基準（分支／commit；工作區有未提交的 csproj／package.json 修改要在報告註明）。Angular 必須已 `npm install`，否則版本與授權讀不到。
 2. **跑收集腳本**（可一次給多個入口）：將 `<skill根目錄>` 替換成上述實際絕對路徑，入口與輸出路徑也使用目標專案的實際路徑。
    ```bash
-   python -I "<skill根目錄>/scripts/collect_packages.py" <入口...> > "<工作目錄>/packages.json"
+   agent-workflows collect-packages <入口...> > "<工作目錄>/packages.json"
    ```
    輸出每個套件的 `versions`、`projects`、`category`、`meta.license`、`usage`（`status`、`files`、`byProject`、`samples`、`via`、`hint`）。`--include-first-party` 會連 `Microsoft.*`／`System.*` 一起列。
    - 退出碼為 1 時，stderr 與輸出的 `skipped` 會列出不存在、無法讀取、格式錯誤或不支援而略過的檔案。修正入口或檔案後重跑，不得用缺檔的結果產報告。`warnings` 不改變退出碼，列出只影響部分資料的狀況（node_modules 內單一 package.json 或快取 .nuspec 損毀、`$(...)` 或條件式 ProjectReference 未展開），逐項人工查證。退出碼 3 是腳本未預期錯誤，沒有 JSON，回報 stderr 堆疊。

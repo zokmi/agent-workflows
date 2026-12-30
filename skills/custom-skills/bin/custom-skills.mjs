@@ -1,3 +1,4 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { lifecycle } from './lifecycle.mjs';
 import { caseCheck } from './case-index.mjs';
 import { memoryUpdate } from './incremental.mjs';
@@ -196,9 +197,14 @@ function main() {
   }
 }
 
-try {
-  console.log(JSON.stringify(main(),null,2));
-} catch (error) { fail(error); }
+rejectDirectEntry(import.meta, 'custom-skills');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    console.log(JSON.stringify(main(),null,2));
+  } catch (error) { fail(error); }
+}
 
 /** 單次與持續健檢使用相同的去識別錯誤訊息和結束碼。 */
 function fail(error) {

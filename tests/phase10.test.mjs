@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtempSync, realpathSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -104,7 +105,7 @@ function cache(f,agent) {
 
 /** 啟動安裝副本，驗證錯誤也不輸出私人資料。 */
 function run(home,path,args,code=0) {
-  const result=spawnSync(process.execPath,[path,...args],{cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
+  const result=spawnSync(process.execPath,[...path,...args],{cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
   assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE/);
   assert.equal(result.status,code,result.stderr+result.stdout.slice(0,130));
   return JSON.parse(result.stdout || result.stderr);
@@ -112,7 +113,7 @@ function run(home,path,args,code=0) {
 
 test('B3 活躍與不明標記、程序參照及過期快照均阻擋，變更後舊摘要失效',t=>{
   const f=fixture(t), {args,source,data}=cache(f,'claude');
-  const path=join(root,'skills/development-workflow/bin/cleanup-check.mjs');
+  const path=[join(root,'bin/agent-workflows.mjs'),'cleanup-check'];
   const check=(code,...more)=>run(f.home,path,[...args,...more],code);
   const preview=check(0);
   assert.match(preview.digest,/^[a-f0-9]{64}$/);
@@ -145,13 +146,13 @@ test('兩端安裝副本可核對路由、宿主案例及隔離舊版，保留�
   const checks=put('hooks.json',['claude','codex'].map(agent=>probe(agent,'push-review')));
   for (const [folder,agent] of [['.claude','claude'],['.agents','codex']]) {
     const skills=join(home,folder,'skills');
-    const report=run(home,join(skills,'agent-roster/bin/agent-roster.mjs'),['compare','--home',home,'--project',home,
+    const report=run(home,[installedCli(skills),'agent-roster'],['compare','--home',home,'--project',home,
       '--available',names,'--claude-available',names,'--hook-checks',checks,
       '--claude-session-id','PRIVATE-claude','--codex-session-id','PRIVATE-codex']);
     assert.equal(report.reviewCoverage[0][agent].route,'native');
     assert.equal(report.hookCoverage.purposes.find(p=>p.purpose==='push-review').parity,'matched');
     const {args,source}=cache(f,agent);
-    const cli=join(skills,'development-workflow/bin/cleanup-check.mjs');
+    const cli=[installedCli(skills),'cleanup-check'];
     const {digest}=run(home,cli,args);
     run(home,cli,[...args.slice(0,-2),'--quarantine','--expect',digest],2);
     assert.ok(existsSync(join(home,source)));

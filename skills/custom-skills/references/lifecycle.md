@@ -15,7 +15,7 @@ description: 核對本機專案文件的注意事項。
 
 ## 生命週期建議
 
-兩端使用 `node bin/custom-skills.mjs lifecycle` 檢查所有來源、歷史及啟用副本。可加 `--policy <本機 JSON>`。用 list 取得清單序號（自 1 起）及核准的 digest，逐筆核對名稱、範圍和版本，依維護者決定的 UTC 到期日填寫。摘要僅示意。
+兩端使用 `agent-workflows custom-skills lifecycle` 檢查所有來源、歷史及啟用副本。可加 `--policy <本機 JSON>`。用 list 取得清單序號（自 1 起）及核准的 digest，逐筆核對名稱、範圍和版本，依維護者決定的 UTC 到期日填寫。摘要僅示意。
 
 ```json
 [{"index":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expires":"2027-12-31","archived":false}]

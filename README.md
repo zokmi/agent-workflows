@@ -2,19 +2,23 @@
 
 Claude Code 和 Codex 共用的開發、審查與交付技能。需要 Git、Node.js 20 以上，以及要使用的 Agent CLI。
 
-## v1.4.1
+## v2.0.0
 
-[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.4.1) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
+[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v2.0.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
 
-[交付審查](skills/delivery-review/references/verification.md)新增 `--verify --explain`，可查詢去敏後的拒絕原因與下一步，驗證不會自動沿用審查。[提交與推送 Hook](docs/claude-hooks.md) 在審查逾時或工作程序異常時拒絕操作，12 種固定 Git 查詢可省去工作程序啟動。另修正 Windows 測試路徑，統一跨平台測試入口。
+**升級前請先確認自動化腳本。** 主插件的 11 個工具只接受 `agent-workflows` CLI 呼叫。直接執行舊腳本會結束並回傳 2，遷移範例見下方。獨立 Hook 和技能指引仍可照常使用。
+
+本版讓 Node.js 工具在 CLI 程序內執行，將[交付審查](skills/delivery-review/SKILL.md)的參數解析與 Git 查詢分開，減少重複查詢並保留既有證據格式。測試套件會自動納入新增的測試檔，並核對[審查 Hook](docs/claude-hooks.md) 與共用程式碼是否一致。
 
 ## 安裝 CLI
 
-下載並解壓縮 v1.4.1 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
+請將舊腳本改成 `agent-workflows <子指令>`。例如，把 `node skills/delivery-review/bin/candidate.mjs HEAD` 改成 `agent-workflows delivery-review HEAD`。這項限制管理命令入口，不提供本機程式碼的存取隔離。
+
+下載並解壓縮 v2.0.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
 
 ```sh
 npm pack
-npm install -g ./agent-workflows-1.4.1.tgz
+npm install -g ./agent-workflows-2.0.0.tgz
 agent-workflows --version
 agent-workflows --help
 ```
@@ -41,7 +45,7 @@ agent-workflows collect-packages ./src/App.csproj > packages.json
 
 ## 插件安裝
 
-只執行目標 Agent 的指令。已加入 `zokmi-workflows` 就略過第一行。若已有同名技能副本或連結，先[核對來源與備份](docs/migration.md)，避免重複載入。
+先安裝同版本 CLI，再執行目標 Agent 的指令。已加入 `zokmi-workflows` 就略過第一行。若已有同名技能副本或連結，先[核對來源與備份](docs/migration.md)，避免重複載入。
 
 ### Claude Code
 
@@ -119,6 +123,10 @@ codex plugin list --json
 
 ## 在原始碼倉庫執行測試
 
-使用 Node.js 24 執行 `npm test` 自動探索全部測試，最多同時執行四份測試檔，避免大量 Git 子程序爭用資源，`npm run verify` 另核對 vendor 副本。使用 Node.js 20 執行 `npm run test:core` 核對相容性。測試需要 Git，部分案例另需 Python、.NET SDK 或檔案連結權限。跳過的案例須分開回報。
+修改 coding-style 核心或 delivery-review 的 branch、delivery-tree、equivalence、evidence、git-context、verification 模組後，執行 `npm run sync:vendor` 更新 Hook 副本，再用 `npm run check:vendor` 唯讀比對。審查 Hook 僅同步上述六個模組與 PowerShell 解析器，保留手寫檔案。
 
-快速檢查可用 `npm run test:cli`、`npm run test:review`、`npm run test:hooks`、`npm run test:release` 或 `npm run check:vendor`。測試群組由 [run-suite.mjs](scripts/run-suite.mjs) 維護，完整測試不受群組清單限制。
+使用 Node.js 24 執行 `npm test` 自動探索全部測試，Windows 最多同時執行兩份測試檔，其他平台最多四份，以減少 Git 子程序爭用資源。`npm run verify` 另核對 vendor 副本。使用 Node.js 20 執行 `npm run test:core` 核對相容性，涵蓋統一 CLI、Git 候選與所有 Hook 測試。測試需要 Git，部分案例另需 Python、.NET SDK 或檔案連結權限。跳過的案例須分開回報。
+
+快速檢查可用 `npm run test:cli`、`npm run test:review`、`npm run test:hooks`、`npm run test:release` 或 `npm run check:vendor`。[run-suite.mjs](scripts/run-suite.mjs) 會從各插件的 `test/` 目錄遞迴探索 Hook 測試，從 `tests/` 選取檔名以 `delivery-` 開頭的審查測試，皆支援 `.test.mjs`、`.test.cjs` 與 `.test.js`。完整測試不受群組清單限制。
+
+執行 `node --test tests/delivery-context.test.mjs` 可在暫存倉庫量測候選、寫入與驗證的 Git 呼叫次數和耗時。測試以呼叫次數檢查回歸，耗時僅供比較。

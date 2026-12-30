@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -8,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../',import.meta.url));
-const roster = join(repo,'skills/agent-roster/bin/agent-roster.mjs');
+const roster = [join(repo,'bin/agent-workflows.mjs'),'agent-roster'];
 
 /** 測試只使用臨時家目錄、合成能力及記憶。 */
 function fixture(t) {
@@ -21,7 +22,7 @@ function fixture(t) {
     writeFileSync(file,typeof data==='string'?data:JSON.stringify(data));
     return file;
   };
-  const run = (file,...args)=>spawnSync(process.execPath,[file,...args],{
+  const run = (file,...args)=>spawnSync(process.execPath,[...file,...args],{
     cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home},
   });
   const ok = (...args)=>{
@@ -103,7 +104,7 @@ test('B2 依端別與審查項目核對明示授權、獨立性、唯讀和能�
   assert.equal(compare('--reviewers',put('empty',[entry])).codex.reviewPlan[0].route,'pending');
 });
 
-const custom = join(repo,'skills/custom-skills/bin/custom-skills.mjs');
+const custom = [join(repo,'bin/agent-workflows.mjs'),'custom-skills'];
 
 /** 產生不含真實記憶的測試清單。 */
 function entry(file,text,extra={}) {
@@ -207,7 +208,7 @@ test('B1 安裝快照已停用的 Codex 技能即使會話可見也不選用',t=
 
 test('B1 至 B3 安裝到兩端的副本均能核對能力、規劃審查及預覽記憶',t=>{
   const {home,path,put,run,ok}=fixture(t);
-  const result=run(join(repo,'scripts/install.mjs'),'--install-root',home);
+  const result=run([join(repo,'scripts/install.mjs')],'--install-root',home);
   assert.equal(result.status,0,result.stderr);
   const records=[entry('a.md','A')];
   put('projects/demo/memory/a.md','A');
@@ -220,9 +221,9 @@ test('B1 至 B3 安裝到兩端的副本均能核對能力、規劃審查及預�
   const checks=put('checks.json',rows.map(({agent})=>({agent,name:'quality',automatic:'allowed'})));
   for (const [agent,folder] of [['claude','.claude'],['codex','.agents']]) {
     const dir=path(folder+'/skills');
-    const preview=ok(join(dir,'custom-skills/bin/custom-skills.mjs'),'memory-update',index,...flags);
+    const preview=ok([installedCli(dir),'custom-skills'],'memory-update',index,...flags);
     assert.equal(preview.total,1);
-    const report=ok(join(dir,'agent-roster/bin/agent-roster.mjs'),'compare',...flags,'--memory-index',index,
+    const report=ok([installedCli(dir),'agent-roster'],'compare',...flags,'--memory-index',index,
       '--available',list,'--claude-available',list,'--skill-checks',checks,'--reviewers',people);
     assert.equal(report[agent].skillHealth[0].automatic,'allowed');
     assert.equal(report[agent].reviewPlan[0].route,'equivalent');

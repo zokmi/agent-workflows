@@ -5,7 +5,7 @@
 ## 1. 審查前固定
 
 ```sh
-node "<技能目錄>/bin/candidate.mjs" origin/develop --capture
+agent-workflows delivery-review origin/develop --capture
 ```
 
 保存輸出的 fingerprint、baseline 與候選 JSON。baseline 綁定當時的 Git 身分、完整交付樹、索引樹及工作樹原始內容摘要。工具以暫存索引與獨立可寫物件庫計算，不改動實際索引、工作檔或分支。審查完整工作樹，在固定與首次記錄之間不要暫存、改檔或提交。若有無關變更，先隔離；不支援部分範圍、跨工作樹或跨倉庫沿用。
@@ -35,7 +35,7 @@ node "<技能目錄>/bin/candidate.mjs" origin/develop --capture
 所有必審項目通過且有保存授權才執行。--record 放最後，逐項給出原始報告 SHA-256。只在新版基準模式下合併嚴格資格核對與證據操作。
 
 ```sh
-node "<技能目錄>/bin/candidate.mjs" origin/develop --expect <原指紋> --baseline <baseline> <核對參數> --record code-review=<報告SHA256>
+agent-workflows delivery-review origin/develop --expect <原指紋> --baseline <baseline> <核對參數> --record code-review=<報告SHA256>
 ```
 
 不帶 --baseline 的既有記錄仍只做精確驗證，禁止事後回填已審基準。新版記錄保留原始基準與報告摘要，每次沿用記錄前一指紋、紀錄摘要、時間和原因。每輪在受控區保存核對結果，以追溯完整歷程。實測超過 24 小時不接受自動沿用。
@@ -43,9 +43,9 @@ node "<技能目錄>/bin/candidate.mjs" origin/develop --expect <原指紋> --ba
 ## 4. 暫存或完整提交後
 
 ```sh
-node "<技能目錄>/bin/candidate.mjs" origin/develop --check-equivalence
-node "<技能目錄>/bin/candidate.mjs" origin/develop --reuse <previousFingerprint> --expect <currentFingerprint> <核對參數>
-node "<技能目錄>/bin/candidate.mjs" origin/develop --verify
+agent-workflows delivery-review origin/develop --check-equivalence
+agent-workflows delivery-review origin/develop --reuse <previousFingerprint> --expect <currentFingerprint> <核對參數>
+agent-workflows delivery-review origin/develop --verify
 ```
 
 第一行只預覽。只有 eligible 才進入第二行，逐次重新核對報告、資格與候選。incomplete 表示整體內容相符但索引不完整，不能用於提交，須先由有權操作者核對並備妥完整索引。候選未變且紀錄有效時直接 --verify。--verify 不寫入、不沿用。Hook 不會替使用者執行 --reuse。

@@ -3,11 +3,12 @@ import { createTempDirectory } from './helpers/temp-directory.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const skillRoot = fileURLToPath(new URL('../skills/generating-third-party-package-report/', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs', import.meta.url));
 const script = join(skillRoot, 'scripts', 'collect_packages.py');
 
 /**
@@ -15,9 +16,12 @@ const script = join(skillRoot, 'scripts', 'collect_packages.py');
  * @returns {string | undefined}
  */
 function findPython() {
-  for (const cmd of ['python3', 'python']) {
-    const r = spawnSync(cmd, ['-c', 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)']);
-    if (r.status === 0) return cmd;
+  for (const dir of (process.env.PATH ?? '').split(delimiter).filter(isAbsolute)) {
+    for (const name of ['python3','python']) {
+      const cmd = join(dir, name + (process.platform === 'win32' ? '.exe' : ''));
+      const r = spawnSync(cmd, ['-I', '-c', 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)']);
+      if (r.status === 0) return cmd;
+    }
   }
   return undefined;
 }
@@ -53,8 +57,17 @@ test('第三方套件技能附帶腳本與樣板，且路徑相對於技能根�
   assert.match(text, /^---\nname: generating-third-party-package-report\n/);
   assert.doesNotMatch(text, /~\/\.claude\/|~\/\.agents\//);
   assert.match(text, /UNAVAILABLE/);
-  assert.match(text, /python -I "<skill根目錄>\/scripts\/collect_packages\.py"/);
+  assert.match(text, /agent-workflows collect-packages/);
   assert.deepEqual(listFiles(skillRoot).filter((f) => f.endsWith('.html')), []);
+});
+
+test('直接執行 Python 入口只提示 CLI', t => {
+  const python = findPython();
+  if (!python) return t.skip('未安裝 Python 3');
+  const result = spawnSync(python, ['-I', script], { encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /agent-workflows collect-packages/);
 });
 
 test('collect_packages.py 收集 npm 與 .NET 直接參考及使用證據', (t) => {
@@ -97,7 +110,7 @@ test('collect_packages.py 收集 npm 與 .NET 直接參考及使用證據', (t) 
     '</metadata></package>',
   ].join('\n'));
 
-  const r = spawnSync(python, ['-I', script, join(web, 'package.json'), join(api, 'Api.csproj')], {
+  const r = spawnSync(process.execPath, [cli, 'collect-packages', join(web, 'package.json'), join(api, 'Api.csproj')], {
     encoding: 'utf8',
     env: { ...process.env, NUGET_PACKAGES: nuget },
   });
@@ -126,9 +139,9 @@ test('collect_packages.py 沒有入口時顯示用法並以 2 結束', (t) => {
     t.skip('找不到 Python 3');
     return;
   }
-  const r = spawnSync(python, ['-I', script], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [cli, 'collect-packages'], { encoding: 'utf8' });
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /collect_packages\.py <[^>]+> \[<[^>]+> \.\.\.\]/);
+  assert.match(r.stderr, /agent-workflows collect-packages <[^>]+> \[<[^>]+> \.\.\.\]/);
   assert.match(r.stderr, /用法/, '中文說明不因主控台編碼變成亂碼');
 });
 
@@ -144,12 +157,11 @@ const fixtureDll = fileURLToPath(new URL('./fixtures/third-party-package-report/
 
 /**
  * 執行收集腳本並解析輸出；stdout 不是 JSON 時 out 為 undefined。
- * @param {string} python Python 指令
  * @param {string[]} args 腳本參數
  * @param {NodeJS.ProcessEnv} [env] 額外環境變數
  */
-function runCollect(python, args, env = {}) {
-  const r = spawnSync(python, ['-I', script, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+function runCollect(args, env = {}) {
+  const r = spawnSync(process.execPath, [cli, 'collect-packages', ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
   /** @type {{ packages: CollectedPackage[], skipped?: { path: string, reason: string }[], warnings?: { path: string, reason: string }[] } | undefined} */
   let out;
   try {
@@ -217,10 +229,10 @@ test('collect_packages.py 解析 .sln、ProjectReference、集中版本、Privat
   ].join('\n'));
   put(repo, 'Core/Gauges.cs', 'using Acme.Widgets.Charts;\nnamespace Core { class G { } }\n');
 
-  const { status, stderr, out, byName } = runCollect(python, [join(repo, 'App.sln')], { NUGET_PACKAGES: cache });
+  const { status, stderr, out, byName } = runCollect([join(repo, 'App.sln')], { NUGET_PACKAGES: cache });
   assert.equal(status, 0, stderr);
   assert.deepEqual([...(out?.packages ?? [])].map((p) => p.name).sort(), ['Acme.Analyzers', 'Acme.Widgets']);
-  const upper = runCollect(python, [join(repo, 'Api', 'Api.csproj').replace(/\.csproj$/, '.CSPROJ')], { NUGET_PACKAGES: cache });
+  const upper = runCollect([join(repo, 'Api', 'Api.csproj').replace(/\.csproj$/, '.CSPROJ')], { NUGET_PACKAGES: cache });
   if (statSync(join(repo, 'Api', 'Api.CSPROJ'), { throwIfNoEntry: false })) {
     assert.equal(upper.status, 0, '大寫副檔名仍視為專案檔（不分大小寫的檔案系統）');
   }
@@ -264,7 +276,7 @@ test('collect_packages.py 的 .NET 設定檔證據只採執行期設定，不採
   put(api, 'Api.runtimeconfig.json', JSON.stringify({ runtimeOptions: { note: 'CfgRuntime.Pkg' } }));
   put(api, 'Api.runtimeconfig.prod.json', JSON.stringify({ runtimeOptions: { note: 'CfgEnv.Pkg' } }));
 
-  const { status, stderr, byName } = runCollect(python, [join(api, 'Api.csproj')], { NUGET_PACKAGES: join(root, 'nuget') });
+  const { status, stderr, byName } = runCollect([join(api, 'Api.csproj')], { NUGET_PACKAGES: join(root, 'nuget') });
   assert.equal(status, 0, stderr);
   assert.equal(byName['Serilog'].usage?.status, 'found');
   assert.deepEqual(byName['Serilog'].usage?.via, ['config']);
@@ -336,7 +348,7 @@ test('collect_packages.py 解析浮動與範圍版本，快取缺版本時標記
     '</ItemGroup></Project>',
   ].join('\n'));
 
-  const { status, stderr, out, byName } = runCollect(python, [join(api, 'Api.csproj')], { NUGET_PACKAGES: cache });
+  const { status, stderr, out, byName } = runCollect([join(api, 'Api.csproj')], { NUGET_PACKAGES: cache });
   assert.equal(status, 0, stderr);
   assert.deepEqual(byName['Polly'].resolvedVersions, { '8.*': '8.10.2', '9.*': '9.0.0' },
     '浮動取快取中最高的正式版，排除預覽版；不同專案的寫法各自記錄');
@@ -412,7 +424,7 @@ test('collect_packages.py 掃描 Angular workspace 的各專案並傳遞 peer、
   put(root, 'outside-lib/src/index.ts', "import 'left-over';\n");
 
   // 同一入口重複給只處理一次
-  const { status, stderr, byName } = runCollect(python, [join(web, 'package.json'), web]);
+  const { status, stderr, byName } = runCollect([join(web, 'package.json'), web]);
   assert.equal(status, 0, stderr);
   assert.equal(byName['lodash'].usage?.status, 'found', 'projects/shared 內的 import 要算');
   assert.deepEqual(byName['lodash'].usage?.samples, [join('projects', 'shared', 'src', 'lib', 'util.ts')]);
@@ -478,7 +490,7 @@ test('collect_packages.py 遇到不存在或格式錯誤的入口時略過並以
   }
   const missing = join(root, 'missing');
 
-  const { status, stderr, out, byName } = runCollect(python, [
+  const { status, stderr, out, byName } = runCollect([
     join(root, 'ok', 'package.json'), join(root, 'bad', 'package.json'), missing, join(root, 'api', 'Api.csproj'),
     join(root, 'arr', 'package.json'), join(root, 'App.sln'), join(root, 'empty'),
     join(root, 'cpm', 'A', 'A.csproj'), join(root, 'cpm', 'B', 'B.csproj'), join(root, 'ngarr', 'package.json'),
@@ -514,7 +526,7 @@ test('npm 欄位型別錯誤時保留其他入口，安裝檔錯誤只警告', (
   put(root, 'ok/package.json', '{"dependencies":{"a":"1","b":"2"}}');
   put(root, 'ok/node_modules/a/package.json', '{"version":{}}');
   put(root, 'ok/node_modules/b/package.json', '{"peerDependencies":42}');
-  const { status, out, byName } = runCollect(python, ['bad', 'list', 'ok'].map(dir => join(root, dir)));
+  const { status, out, byName } = runCollect(['bad', 'list', 'ok'].map(dir => join(root, dir)));
   assert.equal(status, 1);
   assert.equal(out.skipped.length, 2);
   assert.equal(out.warnings.length, 2);
@@ -528,7 +540,7 @@ test('條件式 ProjectReference 即使檔案存在也僅警告，包含 ItemGro
   put(root, 'App.csproj', '<Project><ItemGroup><ProjectReference Include="A.csproj" Condition="false"/></ItemGroup><ItemGroup Condition="false"><ProjectReference Include="B.csproj"/></ItemGroup></Project>');
   put(root, 'A.csproj', '<Project/>');
   put(root, 'B.csproj', '<Project/>');
-  const { status, out } = runCollect(python, [join(root, 'App.csproj')]);
+  const { status, out } = runCollect([join(root, 'App.csproj')]);
   assert.equal(status, 0);
   assert.deepEqual(out.projectsScanned, ['App']);
   assert.equal(out.warnings.length, 2);

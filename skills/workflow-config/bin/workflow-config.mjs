@@ -1,6 +1,6 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { realpathSync, closeSync, openSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { closeSync, openSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -241,17 +241,15 @@ function main() {
   return { changes: result.changes, backup };
 }
 
-/** Node 預設會解析入口連結，兩端都使用實體路徑判定。 */
-function isEntry() {
-  if (import.meta.main !== undefined) return import.meta.main;
-  if (!process.argv[1] || process.argv[1] === '-') return false;
-  return realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url));
-}
+rejectDirectEntry(import.meta, 'workflow-config');
 
-if (isEntry()) try {
-  console.log(JSON.stringify(main()));
-} catch (error) {
-  const known = ['usage', 'unsafe', 'backup', 'changed', 'conflict'];
-  console.error(JSON.stringify({ error: known.includes(error.message) ? error.message : 'io' }));
-  process.exitCode = 2;
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    console.log(JSON.stringify(main()));
+  } catch (error) {
+    const known = ['usage', 'unsafe', 'backup', 'changed', 'conflict'];
+    console.error(JSON.stringify({ error: known.includes(error.message) ? error.message : 'io' }));
+    process.exitCode = 2;
+  }
 }

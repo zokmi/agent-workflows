@@ -18,7 +18,7 @@
 要確認本輪確有能力執行審查，在可信任的工作樹外準備 `--review-checks` JSON 陣列。逐項記錄隔離測試結果。用當輪另行取得的非機密代號比對，勿用帳號、憑證、私人對話或直接從舊檔複製代號。兩端可分開執行。
 
 ```sh
-node "<技能絕對路徑>/bin/agent-roster.mjs" compare --available codex.txt --codex-session-id cx-42 --claude-available claude.txt --claude-session-id cc-31 --review-checks checks.json --reviewers reviewers.json
+agent-workflows agent-roster compare --available codex.txt --codex-session-id cx-42 --claude-available claude.txt --claude-session-id cc-31 --review-checks checks.json --reviewers reviewers.json
 ```
 
 ```json

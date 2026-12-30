@@ -3,8 +3,8 @@
 Claude Code 和 Codex 均可使用。先備份清單，在取得讀取授權後以 suggest 的清單和本機絕對根目錄預覽。與 memory-check 不同，此操作會讀取已列專案的 memory 目錄內所有直接子層 Markdown，包含新增檔案。不要指定不在授權範圍內的專案。
 
 ```sh
-node bin/custom-skills.mjs memory-update <清單.json> --memory-root <projects絕對路徑>
-node bin/custom-skills.mjs memory-update <清單.json> --memory-root <projects絕對路徑> --apply --expect <預覽的digest>
+agent-workflows custom-skills memory-update <清單.json> --memory-root <projects絕對路徑>
+agent-workflows custom-skills memory-update <清單.json> --memory-root <projects絕對路徑> --apply --expect <預覽的digest>
 ```
 
 - 預覽只回傳數量、識別碼、摘要及相對輸出位置。核對 added、changed、missing、renamed、reopened 後，獲准才執行第二行。reopened 包含先前缺檔後復現、或已作決策後又變更內容的記憶，可與 changed 重疊。預覽與寫入之間輸入或結果改變須重新確認。
@@ -16,9 +16,9 @@ node bin/custom-skills.mjs memory-update <清單.json> --memory-root <projects�
 在 Claude Code 或 Codex 都使用排程原先指定的家目錄、清單和記憶根目錄。先備份，依上節產生新版並人工核對。可以補分類，保留 previous、順序、身份、檔名、缺檔標記與檔案摘要。只有核准後才將第二次預覽的 digest 帶入寫入指令。
 
 ```sh
-node bin/custom-skills.mjs memory-baseline <原排程清單> --memory-root <projects絕對路徑> --next <核對後的新版>
-node bin/custom-skills.mjs memory-baseline <原排程清單> --memory-root <projects絕對路徑> --next <核對後的新版> --expect <本次digest> --apply
-node bin/custom-skills.mjs memory-check <原排程清單> --memory-root <projects絕對路徑> --days 7
+agent-workflows custom-skills memory-baseline <原排程清單> --memory-root <projects絕對路徑> --next <核對後的新版>
+agent-workflows custom-skills memory-baseline <原排程清單> --memory-root <projects絕對路徑> --next <核對後的新版> --expect <本次digest> --apply
+agent-workflows custom-skills memory-check <原排程清單> --memory-root <projects絕對路徑> --days 7
 ```
 
 切換前會重讀原清單所列專案的記憶，範圍與 memory-update 相同。來源或結果已改變時重新產生並預覽。新基準以摘要保存於家目錄的 `.agent-workflows/baselines/`。保留原檔、歷史版本與舊報告。核准輸出的 output 相對家目錄，可用於 suggest、case-check 與 agent-roster compare。
@@ -34,10 +34,10 @@ node bin/custom-skills.mjs memory-check <原排程清單> --memory-root <project
 使用 suggest 的本機 JSON 清單。預設唯讀，僅分析清單。提供 --memory-root 時，限定在明確授權的本機根目錄，逐筆核對 <專案代碼>/memory/<檔名> 的 SHA-256。每筆可增加 sha256 欄位。清單中沒有列出的專案不掃描，已列專案內的新增 Markdown 只計數。原始記憶、過期資料與私人技能都不會被修改或傳送。
 
 ```sh
-node bin/custom-skills.mjs memory-check <清單.json>
-node bin/custom-skills.mjs memory-check <清單.json> --memory-root <projects絕對路徑> --days 7
-node bin/custom-skills.mjs memory-check <清單.json> --memory-root <projects絕對路徑> --days 7 --apply
-node bin/custom-skills.mjs memory-check <清單.json> --memory-root <projects絕對路徑> --days 7 --apply --watch
+agent-workflows custom-skills memory-check <清單.json>
+agent-workflows custom-skills memory-check <清單.json> --memory-root <projects絕對路徑> --days 7
+agent-workflows custom-skills memory-check <清單.json> --memory-root <projects絕對路徑> --days 7 --apply
+agent-workflows custom-skills memory-check <清單.json> --memory-root <projects絕對路徑> --days 7 --apply --watch
 ```
 
 - 預設每 7 個 UTC 日，可指定 1 至 365 天。首次立即到期。--apply 僅到期時在 ~/.agent-workflows/checkups/ 下建立去識別 JSON 報告。兩端以相同清單及根目錄路徑共用到期紀錄，report 為相對路徑，next 是下次到期時間。未到期時不重寫。上次報告損壞時會停止，核對並移出不完整的檔案後重新執行。

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const cli = fileURLToPath(new URL('../skills/session-handoff/bin/handoff.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs', import.meta.url));
 
 /** 建立已提交的隔離倉庫，避免沿用外層 Git 環境。 */
 function fixture(t) {
@@ -14,7 +14,7 @@ function fixture(t) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
   const run = (cmd, args, input) => spawnSync(cmd, args, { cwd, env, input, encoding: 'utf8' });
   const git = (...args) => run('git', args);
-  const handoff = (op, input, ...args) => run(process.execPath, [cli, op, ...args], input);
+  const handoff = (op, input, ...args) => run(process.execPath, [cli, 'session-handoff', op, ...args], input);
   assert.equal(git('init', '-b', 'main').status, 0);
   assert.equal(git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'start').status, 0);
   return { cwd, git, handoff };
