@@ -1,7 +1,6 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { git } from './git.mjs';
 import { verifyJobs } from './ci-jobs.mjs';
@@ -74,7 +73,10 @@ function github() {
   };
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+rejectDirectEntry(import.meta, 'ci-watch');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export async function runCommand() {
   try {
     const [id, sha, ...flags] = process.argv.slice(2);
     if (!/^\d+$/.test(id) || flags.some(flag => !['--wait', '--retry-capacity', '--allow-release'].includes(flag))) throw new Error();

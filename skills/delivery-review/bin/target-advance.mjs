@@ -59,13 +59,13 @@ export function inspectTarget(git, current, previous, file, external) {
     reject('target-ref-mismatch');
   }
   if (line('rev-parse','--is-shallow-repository') !== 'false' || process.env.GIT_REPLACE_REF_BASE ||
-      process.env.GIT_GRAFT_FILE || existsSync(line('rev-parse','--git-path','info/grafts')) ||
+      process.env.GIT_GRAFT_FILE || existsSync(line('rev-parse','--path-format=absolute','--git-path','info/grafts')) ||
       line('for-each-ref','--count=1','--format=%(refname)','refs/replace/')) reject('target-history-incomplete');
   const keys = line('config','--name-only','--list').split(/\r?\n/);
   // 合併可能繼承 diff 的改名設定，或由分支及 pull 改寫預設策略。
   if (keys.some(k=>/^(diff\.(renames|renamelimit)|pull\.twohead|branch\..+\.mergeoptions)$/i.test(k)) ||
       keys.some(k=>/^core\.attributesfile$|^merge\.(.*\.driver|default|renormalize|renames|renamelimit|directoryrenames)$/i.test(k)) ||
-      existsSync(line('rev-parse','--git-path','info/attributes'))) reject('unsupported-merge-driver');
+      existsSync(line('rev-parse','--path-format=absolute','--git-path','info/attributes'))) reject('unsupported-merge-driver');
   if (keys.some(k=>/^extensions\.partialclone$|^remote\..*\.promisor$/i.test(k))) reject('target-history-incomplete');
   let rows;
   try {

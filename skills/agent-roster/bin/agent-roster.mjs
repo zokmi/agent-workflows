@@ -14,27 +14,28 @@ import { detect } from '../lib/inventory.mjs';
 import { updateRefs } from '../lib/update-refs.mjs';
 import { agentName, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
 import { audit, discoverFiles, pluginSkillDocs } from '../lib/workflow-audit.mjs';
+import { rejectDirectEntry } from '../lib/cli-entry.mjs';
 
 const usage = `用法：
-  agent-roster update-refs [--agent claude|codex] [--project <根目錄>] [--home <家目錄>]
+  agent-workflows agent-roster update-refs [--agent claude|codex] [--project <根目錄>] [--home <家目錄>]
                            [--codex-plugins <JSON 或 ->] [--file <Markdown>…] [--no-auto] [--apply]
                            批次偵測已啟用插件與版本，檢查子代理、提示詞、自訂技能及參考文件的失效引用
-  agent-roster update-refs --plugin <名稱> --version <新版> [--project <根目錄>] [--file <Markdown>…]
+  agent-workflows agent-roster update-refs --plugin <名稱> --version <新版> [--project <根目錄>] [--file <Markdown>…]
                            [--rename <舊技能=新技能>…] [--expect <Markdown=技能>…] [--apply]
                            [--agent claude|codex] [--home <家目錄>] [--no-auto]
                            依新版技能自動推斷引用，指定 --apply 才寫入
-  agent-roster stamp <候選檔>              將內容雜湊寫入候選檔的管理標記
-  agent-roster validate <候選檔…>          檢查名稱、佔位符、frontmatter 與蓋章狀態
-  agent-roster status <候選檔> <目的地>    回報 WouldInstall／Unchanged／WouldUpdate／Newer／Conflict
-  agent-roster install <候選檔> <目的地> [--overwrite]
+  agent-workflows agent-roster stamp <候選檔>              將內容雜湊寫入候選檔的管理標記
+  agent-workflows agent-roster validate <候選檔…>          檢查名稱、佔位符、frontmatter 與蓋章狀態
+  agent-workflows agent-roster status <候選檔> <目的地>    回報 WouldInstall／Unchanged／WouldUpdate／Newer／Conflict
+  agent-workflows agent-roster install <候選檔> <目的地> [--overwrite]
                                            驗證並依狀態寫入；Conflict、Newer 需加 --overwrite 才寫入
-  agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
-  agent-roster trend <最早報告> <其後報告…> [--format json|markdown]
-  agent-roster report <報告或 -> [--before <舊報告>] [--format json|markdown]
-  agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>… | --memory-index <JSON> --memory-root <目錄>] [--versions <JSON>] [--skill-checks <JSON>] [--reviewers <JSON>] [--review-checks <JSON> --claude-session-id <代號> --codex-session-id <代號>] [--hook-checks <JSON>] [--execution-checks <JSON>]
-  agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
+  agent-workflows agent-roster inspect <檔案…>             以 JSON 列出每個檔案的 name、管理標記與狀態
+  agent-workflows agent-roster trend <最早報告> <其後報告…> [--format json|markdown]
+  agent-workflows agent-roster report <報告或 -> [--before <舊報告>] [--format json|markdown]
+  agent-workflows agent-roster compare [--home <目錄>] [--project <目錄>] [--available <Codex 清單>] [--claude-available <Claude 清單>] [--codex-plugins <JSON>] [--memory <Markdown>… | --memory-index <JSON> --memory-root <目錄>] [--versions <JSON>] [--skill-checks <JSON>] [--reviewers <JSON>] [--review-checks <JSON> --claude-session-id <代號> --codex-session-id <代號>] [--hook-checks <JSON>] [--execution-checks <JSON>]
+  agent-workflows agent-roster detect [--agent claude|codex] [--home <目錄>] [--project <目錄>]
                                            以 JSON 列出已安裝的插件、技能、子代理、指令與重複定義
-  agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
+  agent-workflows agent-roster audit [--agent claude|codex] [--home <目錄>] [--project <目錄>] [--available <檔案>] [--file <路徑>…]
                                            比對工作流文件的引用與已安裝項目；--available 為執行環境列出的
                                            技能與子代理名稱（每行或以逗號分隔），用來辨識內建項目
 
@@ -176,9 +177,14 @@ function run(argv) {
   return 2;
 }
 
-try {
-  process.exitCode = run(process.argv.slice(2));
-} catch (error) {
-  console.error('agent-roster 執行失敗：' + (error instanceof Error ? error.message : String(error)));
-  process.exitCode = 2;
+rejectDirectEntry(import.meta, 'agent-roster');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    process.exitCode = run(process.argv.slice(2));
+  } catch (error) {
+    console.error('agent-roster 執行失敗：' + (error instanceof Error ? error.message : String(error)));
+    process.exitCode = 2;
+  }
 }

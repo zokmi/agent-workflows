@@ -6,7 +6,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const cli = fileURLToPath(new URL('../skills/delivery-review/bin/candidate.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs', import.meta.url));
 
 /** 建立獨立 Git 倉庫，實際呼叫候選檢查器。 */
 function fixture(t) {
@@ -16,7 +16,7 @@ function fixture(t) {
   const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' });
   const git = (...args) => run('git', ...args);
   const write = (name, value) => writeFileSync(join(cwd, name), value);
-  const review = (...args) => JSON.parse(run(process.execPath, cli, 'main', ...args));
+  const review = (...args) => JSON.parse(run(process.execPath, cli, 'delivery-review', 'main', ...args));
   git('init', '-b', 'main');
   write('file', 'start');
   git('add', '.');

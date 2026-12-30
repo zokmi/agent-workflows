@@ -1,3 +1,4 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { lstatSync, readdirSync, readFileSync, mkdirSync, renameSync } from 'node:fs';
@@ -216,11 +217,16 @@ function execute(v) {
   }
 }
 
-try {
-  const result = execute(options());
-  console.log(JSON.stringify(result));
-  if (!result.ready) process.exitCode=1;
-} catch {
-  console.error(JSON.stringify({ready:false,error:'invalid-input'}));
-  process.exitCode=2;
+rejectDirectEntry(import.meta, 'cleanup-check');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    const result = execute(options());
+    console.log(JSON.stringify(result));
+    if (!result.ready) process.exitCode=1;
+  } catch {
+    console.error(JSON.stringify({ready:false,error:'invalid-input'}));
+    process.exitCode=2;
+  }
 }

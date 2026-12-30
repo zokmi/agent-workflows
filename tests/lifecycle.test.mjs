@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const bin = fileURLToPath(new URL('../skills/development-workflow/bin/', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/agent-workflows.mjs', import.meta.url));
 
 /** 建立主目錄及有空白的獨立工作樹。 */
 function fixture(t) {
@@ -20,7 +20,7 @@ function fixture(t) {
   git('add', '.gitignore');
   git('commit', '-m', 'initial');
   git('worktree', 'add', '-b', 'feature/x', cwd, 'main');
-  const run = (file, args, input) => spawnSync(process.execPath, [join(bin, file + '.mjs'), ...args],
+  const run = (file, args, input) => spawnSync(process.execPath, [bin, file, ...args],
     { cwd, env, input, encoding: 'utf8' });
   return { cwd, git, run };
 }

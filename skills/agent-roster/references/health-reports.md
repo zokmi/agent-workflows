@@ -7,7 +7,7 @@
 ## 多輪趨勢
 
 ```sh
-node "<技能絕對路徑>/bin/agent-roster.mjs" trend first.json second.md latest.json --format markdown
+agent-workflows agent-roster trend first.json second.md latest.json --format markdown
 ```
 
 按時間由早到晚提供 2 至 100 份 compare 或 report 快照。只接受無連結的本機一般檔，單份上限 4 MiB、合計 16 MiB，識別碼數乘以輪數最多一百萬。可用一次標準輸入 -，預設 JSON。使用同一版、相同來源範圍及實測條件，範圍碼不符會中止。順序和證據完整性須人工核對。第一輪作為基準，rounds 計算每輪不同短碼的存在、新增、持續、消失及復發數量。items 記錄各輪數量、連續存在輪數、復發次數及最後出現輪次。短碼消失不等於人工結案。僅在本機彙整，不自動保存檔案。
@@ -28,7 +28,7 @@ Claude Code 和 Codex 都使用同一個 compare。先讀 resourceGroups 的 dif
 ```
 
 ```sh
-node "<技能絕對路徑>/bin/agent-roster.mjs" compare --available codex.txt --claude-available claude.txt --execution-checks observations.json
+agent-workflows agent-roster compare --available codex.txt --claude-available claude.txt --execution-checks observations.json
 ```
 
 execution 分列觀測與前置條件。listed 為完整名稱可見性，restricted 表示設定受限，unregistered 表示已知宿主用途缺少登記，unlisted 表示 MCP 名稱未列在提供的清單，unknown 表示沒有確認前置條件。缺席時先查清單範圍。這些資料不會授予審查資格或取代 --review-checks。直接執行腳本只記 script，宿主真正觸發的正反案例才交給 --hook-checks。

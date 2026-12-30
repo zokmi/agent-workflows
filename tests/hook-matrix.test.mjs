@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { compare } from '../skills/agent-roster/lib/compare.mjs';
 import { hookCoverage } from '../skills/agent-roster/lib/hook-coverage.mjs';
 
-const roster = fileURLToPath(new URL('../skills/agent-roster/bin/agent-roster.mjs',import.meta.url));
+const roster = fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url));
 const check = {agent:'claude',purpose:'commit-review'};
 const allow = {expected:'allow',triggered:true,actual:'allow'};
 const ask = {expected:'ask',triggered:true,actual:'ask'};
@@ -79,7 +79,7 @@ function fixture(t) {
   }
   /** 指定相同家目錄及專案，封閉 CLI 的掃描範圍。 */
   function run(...args) {
-    return spawnSync(process.execPath,[roster,'compare','--home',home,'--project',home,...args],{
+    return spawnSync(process.execPath,[roster, 'agent-roster','compare','--home',home,'--project',home,...args],{
       cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home},
     });
   }

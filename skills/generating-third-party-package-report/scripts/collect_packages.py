@@ -1,7 +1,7 @@
 """收集 .NET API 與 Angular 專案的第三方套件直接參考、授權中繼資料與原始碼使用證據，輸出 JSON。
 
 用法：
-  python -I collect_packages.py <入口> [<入口> ...] [--include-first-party] [--no-usage]
+  agent-workflows collect-packages <入口> [<入口> ...] [--include-first-party] [--no-usage]
 
 入口：
   .NET     .csproj／.fsproj／.vbproj（沿 ProjectReference 遞迴展開）或 .sln
@@ -725,10 +725,16 @@ def main(argv):
     return 1 if SKIPPED else 0
 
 
-if __name__ == "__main__":
+def run_command():
+    """由統一 CLI 在隔離的 Python 程序執行套件盤點。"""
     try:
         sys.exit(main(sys.argv[1:]))
     except Exception:  # noqa: BLE001 — 未預期錯誤以 3 結束，和「有略過檔案」的 1 區分
         import traceback
         traceback.print_exc()
         sys.exit(3)
+
+
+if __name__ == "__main__":
+    print("Please use agent-workflows collect-packages", file=sys.stderr)
+    sys.exit(2)

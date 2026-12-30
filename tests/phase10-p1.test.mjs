@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -126,7 +127,7 @@ test('雙端安裝後 compare CLI 可直接讀取五項分析',t=>{
   const body='技能 `$PRIVATE-not-found` same long paragraph';
   const opts=indexed(f,[['有效',body],['待確認',body]]);
   for (const folder of ['.claude','.agents']) {
-    const result=run(join(home,folder,'skills/agent-roster/bin/agent-roster.mjs'),'compare','--home',home,'--project',home,
+    const result=run(installedCli(join(home,folder,'skills')),'agent-roster','compare','--home',home,'--project',home,
       '--memory-root',opts.memoryRoot,'--memory-index',opts.memoryIndex,'--codex-plugins',runtime);
     assert.equal(result.status,0,result.stderr);
     const data=JSON.parse(result.stdout);

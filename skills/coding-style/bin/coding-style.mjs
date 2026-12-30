@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // @ts-check
 
-if (Number(process.versions.node.split('.')[0]) < 20) {
-  console.log('coding-style 需要 Node.js 20 以上，已略過執行。');
-} else {
-  runCli(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  }, (error) => {
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
+rejectDirectEntry(import.meta, 'coding-style');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export async function runCommand() {
+  try {
+    process.exitCode = await runCli(process.argv.slice(2));
+  } catch (error) {
     console.error('無法啟動 coding-style：' + String(error).replace(/[\x00-\x1f\x7f-\x9f]/g, ' '));
     process.exitCode = 2;
-  });
+  }
 }
 
 /** @typedef {import('../lib/config-loader.mjs').EffectiveConfig} Config */
@@ -43,7 +45,7 @@ async function runCli(argv) {
   const cwd = realpathSync.native(process.cwd());
   const override = process.env.CODING_STYLE_USER_FILE;
   const userFile = override ? resolve(cwd, override) : join(realpathSync.native(homedir()), '.config', 'agent-workflows', 'coding-style.md');
-  const usage = '用法：coding-style init | status | check [檔案…] [--full] [--json] | sync [--check|--dry-run] | project-init-scan';
+  const usage = '用法：agent-workflows coding-style init | status | check [檔案…] [--full] [--json] | sync [--check|--dry-run] | project-init-scan';
   /** @type {{files: string[], full: boolean, json: boolean}} */
   const options = { files: [], full: false, json: command === 'check' && args.slice(0, args.includes('--') ? args.indexOf('--') : args.length).includes('--json') };
   /** @type {CheckResult & {mode: Config['mode']|null}} */

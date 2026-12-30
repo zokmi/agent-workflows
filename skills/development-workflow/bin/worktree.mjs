@@ -1,3 +1,4 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { readdirSync } from 'node:fs';
 import { git } from './git.mjs';
 
@@ -29,11 +30,16 @@ function inspect(phase, base, expected) {
   return { phase, head, target, blockers: [...blockers] };
 }
 
-try {
-  const result = inspect(...process.argv.slice(2));
-  console.log(JSON.stringify(result));
-  if (result.blockers.length) process.exitCode = 1;
-} catch {
-  console.error('無法檢查工作樹，請核對 start 或 finish、整合基準、預期分支與 Git 狀態');
-  process.exitCode = 2;
+rejectDirectEntry(import.meta, 'worktree');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    const result = inspect(...process.argv.slice(2));
+    console.log(JSON.stringify(result));
+    if (result.blockers.length) process.exitCode = 1;
+  } catch {
+    console.error('無法檢查工作樹，請核對 start 或 finish、整合基準、預期分支與 Git 狀態');
+    process.exitCode = 2;
+  }
 }

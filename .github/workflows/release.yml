@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm test
-      - name: Verify the bundled coding-style core
+      - name: Verify coding-style and delivery-review hook copies
         run: npm run check:vendor
   verify-core:
     strategy:
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '20'
-      - name: Test the coding-style core, hook plugins, agent roster and plugin layout
+      - name: Test the CLI, Git context, coding style, hooks, agent roster and plugin layout
         run: npm run test:core
   verify-claude:
     runs-on: ubuntu-latest

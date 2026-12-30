@@ -1,3 +1,4 @@
+import { rejectDirectEntry } from '../../agent-roster/lib/cli-entry.mjs';
 import { batch } from './batch.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -29,8 +30,8 @@ function main(op) {
     { cwd: homedir(), encoding: 'utf8', stdio: 'pipe' }).trimEnd();
   const path = join(dir, filename);
   if (op === 'list') return console.log(JSON.stringify(inventory(dir)));
-  const cli = fileURLToPath(new URL('../../delivery-review/bin/candidate.mjs', import.meta.url));
-  const snapshot = JSON.parse(execFileSync(process.execPath, [cli, 'HEAD'], { encoding: 'utf8', stdio: 'pipe' }));
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
+  const snapshot = JSON.parse(execFileSync(process.execPath, [cli, 'delivery-review', 'HEAD'], { encoding: 'utf8', stdio: 'pipe' }));
   if (!/^[a-f0-9]{64}$/.test(snapshot.fingerprint)) throw new Error('無法識別候選');
   if (op === 'audit') {
     const result = inventory(dir, snapshot);
@@ -77,9 +78,14 @@ function main(op) {
   console.log(path);
 }
 
-try {
-  main(process.argv[2]);
-} catch (error) {
-  console.error(error instanceof SyntaxError || error.code || error.status != null ? '請核對 Git 狀態、技能安裝及交接檔權限與格式' : error.message);
-  process.exitCode = 2;
+rejectDirectEntry(import.meta, 'session-handoff');
+
+/** 由統一 CLI 呼叫，保留工具原有的輸出和結束碼。 */
+export function runCommand() {
+  try {
+    main(process.argv[2]);
+  } catch (error) {
+    console.error(error instanceof SyntaxError || error.code || error.status != null ? '請核對 Git 狀態、技能安裝及交接檔權限與格式' : error.message);
+    process.exitCode = 2;
+  }
 }

@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -27,6 +28,18 @@ async function fixture(t) {
   });
   return join(root, 'user');
 }
+
+test('只安裝技能時，舊入口仍提示統一 CLI 且不寫入設定', async t => {
+  const root = await fixture(t);
+  await install(root, '--agent', 'codex');
+  const script = join(root, '.agents/skills/workflow-config/bin/workflow-config.mjs');
+  await assert.rejects(exec(process.execPath, [script, 'sync', '--home', root]), error => {
+    assert.equal(error.code, 2);
+    assert.match(error.stderr, /agent-workflows workflow-config/);
+    return true;
+  });
+  await assert.rejects(lstat(join(root, '.codex/AGENTS.md')), { code: 'ENOENT' });
+});
 
 /** 直接走 CLI，以實際的退出碼和輸出檢查使用者操作。 */
 function install(root, ...args) {
@@ -68,7 +81,7 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
   }
   // 從兩個實際安裝點呼叫同一份 CLI，在隔離家目錄互相核對。
   const run = async (agent, ...args) => JSON.parse((await exec(process.execPath, [
-    join(root, agent, 'skills/workflow-config/bin/workflow-config.mjs'), ...args, '--home', root,
+    installedCli(join(root, agent, 'skills')), 'workflow-config', ...args, '--home', root,
   ])).stdout);
   assert.deepEqual(await run('.agents', 'status'), await run('.claude', 'status'));
   const { backup } = await run('.claude', 'sync');
@@ -82,24 +95,24 @@ test('預覽、安裝所有技能到兩個代理、逐檔比對與重跑', async
   await invoke('git', 'init', '-b', '6587-grid');
   await invoke('git', '-c', 'user.name=test', '-c', 'user.email=test@example.org',
     '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'start');
-  const entry = (agent, path) => join(root, agent, 'skills', path);
-  const handoff = (agent, op) => invoke(process.execPath, entry(agent, 'session-handoff/bin/handoff.mjs'), op);
+  const entry = agent => installedCli(join(root, agent, 'skills'));
+  const handoff = (agent, op) => invoke(process.execPath, entry(agent), 'session-handoff', op);
   const session = join(root, 'session.txt');
   await writeFile(session,'readonly-auditor,agent-workflows:delivery-review,agent-workflows:iso27001-secure-code-review');
   await writeFile(join(cwd,'AGENTS.md'),'使用技能 `delivery-review`');
   await writeFile(join(cwd,'CLAUDE.md'),'@AGENTS.md');
   for (const agent of ['.claude', '.agents']) {
-    const cli = entry(agent, 'delivery-review/bin/candidate.mjs');
-    const planned = await invoke(process.execPath,cli,'HEAD','--session',session,'--allow-reviewer','code-review','readonly-auditor');
+    const cli = entry(agent);
+    const planned = await invoke(process.execPath,cli,'delivery-review','HEAD','--session',session,'--allow-reviewer','code-review','readonly-auditor');
     assert.deepEqual(JSON.parse(planned.stdout).plan.map(row => row.route),['equivalent','pending','native']);
-    const roster = entry(agent,'agent-roster/bin/agent-roster.mjs');
+    const roster = entry(agent);
     const platform = agent === '.claude' ? 'claude' : 'codex';
-    const audit = await invoke(process.execPath,roster,'audit','--agent',platform,'--home',cwd,'--available',session);
+    const audit = await invoke(process.execPath,roster,'agent-roster','audit','--agent',platform,'--home',cwd,'--available',session);
     assert.equal(JSON.parse(audit.stdout).summary.builtin,1);
-    const { stdout } = await invoke(process.execPath, cli, 'HEAD');
+    const { stdout } = await invoke(process.execPath, cli, 'delivery-review', 'HEAD');
     assert.deepEqual(JSON.parse(stdout).branchPolicy, { issue: '6587', feature: true, hotfix: false });
   }
-  const imported = exec(process.execPath, [entry('.claude', 'session-handoff/bin/handoff.mjs'),
+  const imported = exec(process.execPath, [entry('.claude'), 'session-handoff',
     'import', '--branch', '6587-grid'], { cwd, env });
   imported.child.stdin.end('跨端交接');
   await imported;
@@ -214,11 +227,11 @@ for (const mode of ['copy', 'link']) {
       if (mode === 'link') {
         assert.equal(await realpath(destination), await realpath(join(skills, 'coding-style')));
       }
-      const entry = join(destination, 'bin', 'coding-style.mjs');
-      const status = await exec(process.execPath, [entry, 'status'], options);
+      const entry = installedCli(dirname(destination));
+      const status = await exec(process.execPath, [entry, 'coding-style', 'status'], options);
       assert.match(status.stdout, /模式　通用/);
       assert.ok(status.stdout.includes('個人　已找到　' + personal));
-      const check = await exec(process.execPath, [entry, 'check', '--json', 'Order.cs'], options);
+      const check = await exec(process.execPath, [entry, 'coding-style', 'check', '--json', 'Order.cs'], options);
       assert.deepEqual(JSON.parse(check.stdout).diagnostics, []);
       assert.deepEqual(JSON.parse(check.stdout).files, ['Order.cs']);
     }

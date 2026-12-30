@@ -22,7 +22,7 @@
 ```
 
 ```sh
-node "<技能絕對路徑>/bin/agent-roster.mjs" compare --claude-available claude.txt --available codex.txt --skill-checks checks.json
+agent-workflows agent-roster compare --claude-available claude.txt --available codex.txt --skill-checks checks.json
 ```
 
 - `skillHealth` 列出實測、停用及 Claude 明示拒絕的名稱。installed 只表示盤點找到技能檔，Codex 插件需另給 --codex-plugins 且版本與快取吻合。disabled 表示 off 或相符的檔案來源皆停用，denied 只辨識 Claude 的精確 `permissions.deny` 規則 `Skill(完整名)`，不推測萬用字元、政策或內建能力。listed 依當輪完整名稱，未給清單為 null。
@@ -30,7 +30,7 @@ node "<技能絕對路徑>/bin/agent-roster.mjs" compare --claude-available clau
 
 ### 補充安裝與記憶證據
 
-在任一端可執行 `codex plugin list --json | node "<本技能目錄>/bin/agent-roster.mjs" compare --codex-plugins -`。也可指定已取得的 UTF-8 JSON 檔，勿上傳原檔。無清單時 `pluginSource=config`，提供時為 `installed`，只採用 installed 中的名稱、來源名、版本及啟用狀態。此時 `runtime` 為 CLI 安裝快照，stateMismatch 優先用快照，已提供快照但缺列時 runtimeState 為 unlisted、stateMismatch 為 null，versionMismatch 改比兩端已啟用安裝版本，cacheMismatch 標示本機找不到對應版本。仍須用 --available 確認會話能力。
+在任一端可執行 `codex plugin list --json | agent-workflows agent-roster compare --codex-plugins -`。也可指定已取得的 UTF-8 JSON 檔，勿上傳原檔。無清單時 `pluginSource=config`，提供時為 `installed`，只採用 installed 中的名稱、來源名、版本及啟用狀態。此時 `runtime` 為 CLI 安裝快照，stateMismatch 優先用快照，已提供快照但缺列時 runtimeState 為 unlisted、stateMismatch 為 null，versionMismatch 改比兩端已啟用安裝版本，cacheMismatch 標示本機找不到對應版本。仍須用 --available 確認會話能力。
 
 - `duplicatePlugins` 列同端啟用的同名多來源，`disabledSkills` 列 Claude 合併後的 off 覆寫，detect 和 audit 也套用完全同名覆寫。`identicalSkills` 以 SKILL.md 去 BOM 和統一換行後的 SHA-256 比對，含 Codex 個人 .codex/skills 與安裝快照吻合的預設 skills 快取。腳本或資源可能不同，不能據此刪除。
 - `duplicateHooks` 核對同事件、matcher、類型、命令、args、條件及執行選項，含 Claude 已啟用插件預設 hooks/hooks.json 和內嵌宣告。`similarHooks` 另列可能相同的寫法，辨識簡單工具清單排序、引號、參數分隔、Windows 磁碟路徑及插件的 `${CLAUDE_PLUGIN_ROOT}/` 前綴。不執行命令或展開其他變數。複雜 Shell 或正規表示式須人工確認，不據此自動移除。

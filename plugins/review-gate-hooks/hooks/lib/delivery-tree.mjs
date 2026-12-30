@@ -1,3 +1,4 @@
+import { gitPaths } from './git-context.mjs';
 import { boundedGit } from './verification.mjs';
 import { createHash } from 'node:crypto';
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
@@ -20,30 +21,31 @@ function names(bytes) {
 }
 
 /** 逐筆核對完整工作樹原始位元組，不跟隨符號連結。 */
-function rawDigest(entries, paths) {
+function rawDigest(entries, paths, worktree) {
   const hash = createHash('sha256');
   for (const entry of entries) {
     const match = /^(100644|100755|120000) [a-f0-9]+ 0\t([\s\S]+)$/.exec(entry);
     if (!match) reject('unsupported-entry');
     const [, mode, path] = match;
     if (!paths.delete(path)) reject('scope-mismatch');
-    const stat = lstatSync(path);
+    const file = join(worktree, path);
+    const stat = lstatSync(file);
     if (mode === '120000' ? !stat.isSymbolicLink() : !stat.isFile()) reject('unsupported-entry');
-    const bytes = stat.isSymbolicLink() ? readlinkSync(path, { encoding: 'buffer' }) : readFileSync(path);
+    const bytes = stat.isSymbolicLink() ? readlinkSync(file, { encoding: 'buffer' }) : readFileSync(file);
     hash.update(JSON.stringify([path, mode, stat.mode, createHash('sha256').update(bytes).digest('hex')]));
   }
   for (const path of paths) {
-    if (lstatSync(path, { throwIfNoEntry: false })) reject('scope-mismatch');
+    if (lstatSync(join(worktree, path), { throwIfNoEntry: false })) reject('scope-mismatch');
   }
   return hash.digest('hex');
 }
 
 /** 在獨立索引和暫存物件庫計算實際索引樹與完整交付樹，不改動原索引或工作檔。 */
-export function deliveryTree(inspect) {
+export function deliveryTree(inspect, worktree = process.cwd()) {
   if (['GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES',
     'GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR'].some(name => process.env[name])) reject('unsupported-environment');
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' };
-  const run = (args, input) => boundedGit( ['-C', process.cwd(), '-c', 'core.fsmonitor=false', ...args],
+  const run = (args, input) => boundedGit( ['-C', worktree, '-c', 'core.fsmonitor=false', ...args],
     { cwd: homedir(), env, windowsHide: true, stdio: 'pipe', maxBuffer: 128 * 1024 * 1024, input });
   const line = (...args) => run(args).toString().replace(/\r?\n$/, '');
   const [headTree, parents] = line('show','-s','--format=%T%n%P','HEAD').split('\n');
@@ -58,8 +60,7 @@ export function deliveryTree(inspect) {
       reject('unsupported-filter');
     }
   }
-  const objects = line('rev-parse','--path-format=absolute','--git-path','objects');
-  const index = line('rev-parse','--path-format=absolute','--git-path','index');
+  const [objects, index] = gitPaths(line, [['--git-path','objects'], ['--git-path','index']]);
   if (objects.includes(delimiter) || line('rev-parse','--shared-index-path')) reject('unsupported-index');
   const temp = mkdtempSync(join(tmpdir(), 'delivery-'));
   try {
@@ -73,7 +74,7 @@ export function deliveryTree(inspect) {
     run(['read-tree','HEAD']);
     run(['add','-A','--','.']);
     const deliveryTree = line('write-tree');
-    const raw = rawDigest(names(run(['ls-files','--stage','-z'])), paths);
+    const raw = rawDigest(names(run(['ls-files','--stage','-z'])), paths, worktree);
     const result = { headTree, parents: parents ? parents.split(' ') : [], indexTree, deliveryTree, rawDigest: raw };
     if (inspect) result.targetState = inspect({ run, line, temp, objects, deliveryTree });
     return result;

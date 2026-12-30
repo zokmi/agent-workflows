@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentName, contentHash, inspect, parseMarker, planStatus, stamp, validate } from '../lib/marker.mjs';
 
-const entry = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
+const entry = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
 const draft = '---\nname: demo\ndescription: 示範用子代理。\ntools: Read, Grep\n---\n<!-- agent-roster: template=demo template-version=2 sha256= -->\n\n內容\n';
 
 /** 依版本與內文建立已蓋章的變體。 @param {number} version @param {string} body */
@@ -103,7 +103,7 @@ test('CLI 可蓋章、驗證、比對狀態並檢視檔案', (t) => {
   writeFileSync(handwritten, '---\nname: demo\n---\n手寫');
   mkdirSync(folder);
   /** @param {string[]} args */
-  const cli = (args) => spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' });
+  const cli = (args) => spawnSync(process.execPath, [entry, 'agent-roster', ...args], { encoding: 'utf8' });
 
   assert.equal(cli(['validate', candidate]).status, 1);
   assert.equal(cli(['stamp', candidate]).status, 0);

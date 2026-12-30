@@ -10,7 +10,7 @@
 
 ## 插件升級健檢
 
-在新版執行 `node "<技能絕對路徑>/bin/agent-roster.mjs" compare --codex-plugins <本機清單檔>`，使用最新的 `codex plugin list --json` 輸出。兩個欄位皆唯讀。
+在新版執行 `agent-workflows agent-roster compare --codex-plugins <本機清單檔>`，使用最新的 `codex plugin list --json` 輸出。兩個欄位皆唯讀。
 
 - `workflowConfig` 以執行副本內的規範檢查兩端全域指令。依 `action` 決定無需處理、預覽同步（preview-sync）或人工查明（inspect）。同步程序見 [workflow-config](../../workflow-config/SKILL.md)。
 - `pluginReviews` 依啟用的同名插件列出來源、版本差異、單端技能與共用技能差異。先確認安裝證據（verify-installation）、多重來源（resolve-sources）或不同市場（verify-source）。只有版本不同時建議 align-version。只有文件改變時 review-docs。權限、腳本、測試或技能範圍不同時 review-and-test，在兩端分別重測。none 僅表示可見技能資源未發現差異，未驗證插件根目錄或實際執行行為。

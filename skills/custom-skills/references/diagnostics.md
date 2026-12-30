@@ -1,9 +1,9 @@
 # 唯讀健檢與經驗建議
 
 ```sh
-node bin/custom-skills.mjs doctor
-node bin/custom-skills.mjs doctor --agent codex --project <專案絕對路徑> --codex-available <會話清單>
-node bin/custom-skills.mjs suggest <本機記憶清單.json>
+agent-workflows custom-skills doctor
+agent-workflows custom-skills doctor --agent codex --project <專案絕對路徑> --codex-available <會話清單>
+agent-workflows custom-skills suggest <本機記憶清單.json>
 ```
 
 - doctor 預設逐一檢查所有已登記的範圍與代理。可用 --project 或 --agent 縮小範圍，來源與歷史為共用檢查。index 對應 list 中自 1 起的順序。檢查依本機資料與提供的會話清單，sessionChecks 表示已提供的端。發現問題時保留 JSON 並以 1 結束，不修復或刪除任何檔案。

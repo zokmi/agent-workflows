@@ -29,8 +29,8 @@ test('比對兩端設定，區分停用、未知、多版本與重複技能，�
   put('.agents/skills/foo/SKILL.md', '---\nname: foo\n---');
   put('project/.agents/skills/foo/SKILL.md', '---\nname: foo\n---');
   put('project/AGENTS.md', '使用技能 `missing-tool` PRIVATE');
-  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
-  const output = execFileSync(process.execPath, [cli, 'compare', '--home', home, '--project', join(home, 'project')], { encoding: 'utf8' });
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, 'agent-roster', 'compare', '--home', home, '--project', join(home, 'project')], { encoding: 'utf8' });
   assert.doesNotMatch(output, /PRIVATE|unused/);
   const report = JSON.parse(output);
   assert.equal(report.plugins['alpha@m'].claude.version, '1');
@@ -74,8 +74,8 @@ test('依實際清單分辨多來源、快取與覆寫，重複項目不透露�
   const list = put('plugins.json', { installed: ['m', 'extra', 'off'].map(marketplaceName => ({
     name: 'alpha', marketplaceName, enabled: marketplaceName !== 'off', installed: true, version: '2', source: 'PRIVATE',
   })) });
-  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
-  const output = execFileSync(process.execPath, [cli, 'compare', '--home', home, '--project', join(home, 'project'),
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, 'agent-roster', 'compare', '--home', home, '--project', join(home, 'project'),
     '--codex-plugins', list, '--memory', memory], { encoding: 'utf8' });
   assert.doesNotMatch(output, /PRIVATE|MEMORY.md|重複的工作流程|old/);
   const report = JSON.parse(output);
@@ -224,8 +224,8 @@ test('版本健檢分開發布、安裝、停用與會話，不能用快取冒�
   assert.equal(result.codex.loaded, '1.0.0');
   const file = join(home, 'versions.json');
   writeFileSync(file, JSON.stringify(versions));
-  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
-  const report = JSON.parse(execFileSync(process.execPath, [cli, 'compare', '--home', home, '--versions', file]));
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
+  const report = JSON.parse(execFileSync(process.execPath, [cli, 'agent-roster', 'compare', '--home', home, '--versions', file]));
   assert.ok(report.health['demo@m'].codex.issues.includes('installation-unknown'));
   assert.ok(!report.health['demo@m'].codex.issues.includes('restart'));
   writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: {
@@ -240,10 +240,10 @@ test('版本健檢分開發布、安裝、停用與會話，不能用快取冒�
 test('分別核對兩端會話原生能力與待核准人選，不採用其他平台或磁碟自薦', t => {
   const home = mkdtempSync(join(tmpdir(),'review-session-'));
   t.after(() => rmSync(home,{recursive:true,force:true}));
-  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs',import.meta.url));
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs',import.meta.url));
   writeFileSync(join(home,'claude.txt'),'/readonly-auditor,security-review:security-review');
   writeFileSync(join(home,'codex.txt'),'other:code-review,agent-workflows:iso27001-secure-code-review');
-  const run = () => JSON.parse(execFileSync(process.execPath,[cli,'compare','--home',home,'--project',home,
+  const run = () => JSON.parse(execFileSync(process.execPath,[cli, 'agent-roster','compare','--home',home,'--project',home,
     '--claude-available',join(home,'claude.txt'),'--available',join(home,'codex.txt')],{encoding:'utf8'}));
   const report = run();
   assert.equal(report.claude.reviewPlan[0].reason,'approval-required');
@@ -267,8 +267,8 @@ test('同名歧義在雙端文件、記憶與 report 都保留，全名與唯一
     assert.equal(side.findings[0].status,'ambiguous');
   }
   assert.deepEqual(result.memoryFindings.map(row => row.status),['ambiguous','ambiguous']);
-  const cli = fileURLToPath(new URL('../bin/agent-roster.mjs',import.meta.url));
-  const report = execFileSync(process.execPath,[cli,'report','-'],{input:JSON.stringify(result),encoding:'utf8'});
+  const cli = fileURLToPath(new URL('../../../bin/agent-workflows.mjs',import.meta.url));
+  const report = execFileSync(process.execPath,[cli, 'agent-roster','report','-'],{input:JSON.stringify(result),encoding:'utf8'});
   assert.match(report,/codex\/ambiguous\//);
   assert.doesNotMatch(report,/delivery-review/);
 });

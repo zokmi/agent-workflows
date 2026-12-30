@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { detect } from '../lib/inventory.mjs';
 import { audit, discoverFiles, extractReferences, pluginSkillDocs } from '../lib/workflow-audit.mjs';
 
-const entry = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
+const entry = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
 
 /** 寫入檔案並自動建立上層目錄。 @param {string} path @param {string | object} content */
 function put(path, content) {
@@ -202,7 +202,7 @@ test('已啟用插件技能內的引用只用於判定項目已接上，不回�
   assert.deepEqual(result.summary, { ok: 0, builtin: 0, disabled: 0, missing: 0 }, '插件引用不列入計數');
   assert.deepEqual(result.pluginFiles, pluginFiles);
 
-  const cli = spawnSync(process.execPath, [entry, 'audit', '--home', home], { encoding: 'utf8', cwd: root });
+  const cli = spawnSync(process.execPath, [entry, 'agent-roster', 'audit', '--home', home], { encoding: 'utf8', cwd: root });
   assert.equal(cli.status, 0, cli.stderr);
   const report = JSON.parse(cli.stdout);
   assert.deepEqual(report.unused.map((/** @type {{ name: string }} */ item) => item.name).sort(), ['leak-agent', 'off-agent']);
@@ -214,7 +214,7 @@ test('CLI detect 與 audit 輸出 JSON，並讀取 --available 清單', (t) => {
   const available = join(home, 'available.txt');
   writeFileSync(available, '/code-review\nghost-skill, other');
   /** @param {string[]} args */
-  const cli = (args) => spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' });
+  const cli = (args) => spawnSync(process.execPath, [entry, 'agent-roster', ...args], { encoding: 'utf8' });
   const detected = cli(['detect', '--home', home, '--project', project]);
   assert.equal(detected.status, 0);
   assert.ok(JSON.parse(detected.stdout).plugins.length >= 5);
@@ -237,14 +237,14 @@ test('CLI 依 agent 分開健檢，掃描 Codex 指令與使用者及專案技�
   put(join(home, '.claude', 'CLAUDE.md'), '叫用 `claude-only` 與 `codex-only` 技能。\n');
   put(join(home, '.claude', 'skills', 'claude-only', 'SKILL.md'), '---\nname: claude-only\n---\n');
 
-  const codex = spawnSync(process.execPath, [entry, 'audit', '--home', home, '--project', project, '--agent', 'codex'], { encoding: 'utf8' });
+  const codex = spawnSync(process.execPath, [entry, 'agent-roster', 'audit', '--home', home, '--project', project, '--agent', 'codex'], { encoding: 'utf8' });
   assert.equal(codex.status, 0, codex.stderr);
   const codexAudit = JSON.parse(codex.stdout);
   assert.deepEqual(codexAudit.findings.map((item) => item.ref).sort(), ['claude-only', 'missing-skill']);
   assert.equal(codexAudit.summary.ok, 2);
   assert.deepEqual(codexAudit.unusedPlugins, []);
 
-  const claude = spawnSync(process.execPath, [entry, 'audit', '--home', home, '--project', project], { encoding: 'utf8' });
+  const claude = spawnSync(process.execPath, [entry, 'agent-roster', 'audit', '--home', home, '--project', project], { encoding: 'utf8' });
   assert.equal(claude.status, 0, claude.stderr);
   assert.deepEqual(JSON.parse(claude.stdout).findings.map((item) => item.ref).sort(), ['codex-only', 'project-codex']);
 });
