@@ -1,7 +1,7 @@
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +35,7 @@ test('預設說明列出所有工具，版本獨立於插件', () => {
   assert.equal(help.status, 0, help.stderr);
   assert.deepEqual(run([cli, '--help']), help);
   for (const name of [...Object.keys(routes), 'collect-packages']) assert.ok(help.stdout.includes(name));
-  assert.deepEqual(run([cli, '--version']), { status: 0, stdout: '1.4.0\n', stderr: '' });
+  assert.deepEqual(run([cli, '--version']), { status: 0, stdout: '1.4.1\n', stderr: '' });
 });
 
 test('拒絕路徑及繼承屬性', () => {
@@ -48,8 +48,7 @@ test('拒絕路徑及繼承屬性', () => {
 });
 
 test('從其他目錄呼叫所有 Node 工具，保留參數、JSON 及錯誤輸出', t => {
-  const cwd = mkdtempSync(join(tmpdir(), 'CLI 測試 '));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const cwd = createTempDirectory(t, 'CLI 測試 ');
   writeFileSync(join(cwd, '中文 範例.md'), '# 測試');
   for (const [name, path] of Object.entries(routes)) {
     const args = name === 'coding-style' ? ['check', '--json', '中文 範例.md'] : ['--invalid-cli-option'];
@@ -69,8 +68,7 @@ test('找不到 Python 時提供安裝提示', () => {
 });
 
 test('Python 3 可用時從相對路徑收集證據，保留部分失敗的 JSON', t => {
-  const cwd = mkdtempSync(join(tmpdir(), 'CLI Python '));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const cwd = createTempDirectory(t, 'CLI Python ');
   const file = '測試 專案.csproj';
   writeFileSync(join(cwd, file), '<Project Sdk="Microsoft.NET.Sdk" />');
   const result = run([cli, 'collect-packages', file, 'missing.csproj'], { cwd });

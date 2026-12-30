@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { compare } from '../lib/compare.mjs';
 const cli = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
 
 test('健檢報告在 JSON 與 Markdown 間比較新增、消失、持續及範圍差異', t => {
-  const home = mkdtempSync(join(tmpdir(), 'report-'));
+  const home = mkdtempSync(join(realpathSync.native(tmpdir()), 'report-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const run = (data, ...args) => spawnSync(process.execPath, [cli, 'report', '-', ...args],
     { encoding: 'utf8', input: typeof data === 'string' ? data : JSON.stringify(data) });

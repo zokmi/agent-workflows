@@ -1,5 +1,5 @@
 import { branchPolicy } from './branch.mjs';
-import { execFileSync } from 'node:child_process';
+import { boundedGit, difference, expiryReason } from './verification.mjs';
 import { createHash } from 'node:crypto';
 import { deliveryTree, digest, reject } from './delivery-tree.mjs';
 import { compareAdvanced, compareDelivery } from './equivalence.mjs';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 /** 從目標倉庫讀取 Git 資料，失敗時不得產出部分指紋。 */
 function git(...args) {
   // 從家目錄啟動，避免 Windows 優先找到待審工作樹內的 git.exe。
-  return execFileSync('git', ['-C', process.cwd(), ...args], {
+  return boundedGit(['-C', process.cwd(), ...args], {
     cwd: homedir(), env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, windowsHide: true, stdio: 'pipe', maxBuffer: 128 * 1024 * 1024,
   });
 }
@@ -77,7 +77,7 @@ export function valid(result, proofs) {
 }
 
 /** 只讀取一般檔，拒絕超長、無效或未知版本的證據。 */
-export function readEvidence() {
+export function readEvidence(detailed=false) {
   const path = evidencePath();
   let stat;
   try {
@@ -100,7 +100,8 @@ export function readEvidence() {
     const { checksum, ...body } = data;
     if (digest(body) !== checksum || data.current?.fingerprint !== data.fingerprint ||
         data.baseline !== digest(data.original) || !valid(data.original, data.proofs) ||
-        !Number.isFinite(data.expires) || data.expires <= Date.now()) reject('invalid-or-expired-evidence');
+        !Number.isFinite(data.expires)) reject(detailed?'invalid-evidence':'invalid-or-expired-evidence');
+    if(expiryReason(data.expires))reject(detailed?'evidence-expired':'invalid-or-expired-evidence');
     if (data.schemaVersion === 3 && (!data.original.targetState || !data.current.targetState ||
         data.original.targetState.advanceCount !== 0 || data.original.targetState.policyDigest !== data.reviewContext?.policyDigest ||
         data.current.targetState.policyDigest !== data.reviewContext?.policyDigest)) reject('invalid-evidence');
@@ -138,39 +139,60 @@ export function capture(base, flags, result, inspect) {
   return { ...result, base, flags: [...flags].sort(), ...deliveryTree(inspect) };
 }
 
-/** 驗證已保存的精確候選。無紀錄回傳 null，紀錄失效回傳 false，絕不自動沿用。 */
-export function verified(cwd, expected, request) {
-  const previous = process.cwd();
-  try {
+
+/** 核對精確候選。僅缺少紀錄可回傳 null，其他錯誤不得降級為對話審查。 */
+export function verifyDetailed(cwd,expected,request){
+  const previous=process.cwd();
+  const fail=reason=>({evidence:false,reason});
+  try{
     process.chdir(cwd);
-    const data = readEvidence();
-    if (!data) return null;
-    const { base, flags, fingerprint, proofs } = data;
-    const selected = new Set(flags);
-    const result = snapshot(base, selected);
-    if ((expected && expected.fingerprint !== result.fingerprint) ||
-        fingerprint !== result.fingerprint || !valid(result, proofs)) return false;
-    if (data.schemaVersion === 2 || data.schemaVersion === 3) {
-      if (request && (request.base !== base || digest([...request.flags].sort()) !== digest(flags))) return false;
-      const now = capture(base, selected, result);
-      if (data.schemaVersion === 3) {
-        // 僅核對上次已批准的目標，不能在 verify 或 Hook 中接受另一次前進。
-        const state = data.current.targetState;
-        if (state.ref !== line('rev-parse','--symbolic-full-name','--verify','--end-of-options',base) ||
-            state.tree !== line('rev-parse','--verify',result.target+'^{tree}')) return false;
-        now.targetState = state;
-        if (!compareAdvanced(data.original, data.current, now).equivalent) return false;
-      } else if (!compareDelivery(data.original, now).equivalent) return false;
-      if (digest(now) !== digest(data.current)) return false;
-      result.commitReady = now.indexTree === now.deliveryTree;
-      result.pushReady = result.commitReady && now.headTree === now.deliveryTree;
+    const data=readEvidence(true);
+    if(!data)return {evidence:null,reason:'evidence-missing'};
+    const {base,flags,fingerprint,proofs}=data;
+    const selected=new Set(flags);
+    const result=snapshot(base,selected);
+    const exact=(!expected||expected.fingerprint===result.fingerprint)&&fingerprint===result.fingerprint;
+    if(data.schemaVersion===2||data.schemaVersion===3){
+      if(request&&(request.base!==base||digest([...request.flags].sort())!==digest(flags))){
+        return fail('review-scope-changed');
+      }
+      if(!exact&&!request?.explain)return fail('fingerprint-mismatch');
+      const before=data.current;
+      const identity=difference(before,{...before,...result});
+      if(identity&&identity!=='parent-mismatch')return fail(identity);
+      if(!valid(result,proofs))return fail('invalid-evidence');
+      const now=capture(base,selected,result);
+      const change=difference(before,now);
+      if(change)return fail(change);
+      if(!exact)return fail('fingerprint-mismatch');
+      if(data.schemaVersion===3){
+        // 精確驗證不走訪前進歷程，也不建立新證據。
+        const state=before.targetState;
+        if(state.ref!==line('rev-parse','--symbolic-full-name','--verify','--end-of-options',base)||
+           state.tree!==line('rev-parse','--verify',result.target+'^{tree}'))return fail('target-changed');
+        now.targetState=state;
+      }
+      const comparison=data.schemaVersion===3?compareAdvanced(data.original,before,now):compareDelivery(data.original,now);
+      if(!comparison.equivalent)return fail(comparison.reasons[0]);
+      if(digest(now)!==digest(before))return fail('fingerprint-mismatch');
+      if(expiryReason(data.expires))return fail('evidence-expired');
+      result.commitReady=now.indexTree===now.deliveryTree;
+      result.pushReady=result.commitReady&&now.headTree===now.deliveryTree;
+    }else{
+      if(!exact)return fail('fingerprint-mismatch');
+      if(!valid(result,proofs))return fail('invalid-evidence');
     }
-    return result;
-  } catch {
-    return false;
-  } finally {
+    return {evidence:result};
+  }catch(error){
+    return fail(error.reason??(error.code==='ENOENT'||error.status!=null?'git-unavailable':'verification-failed'));
+  }finally{
     process.chdir(previous);
   }
+}
+
+/** 保留原本的三態介面，Hook 不會因診斷功能改變證據要求。 */
+export function verified(cwd,expected,request){
+  return verifyDetailed(cwd,expected,request).evidence;
 }
 
 export const options = ['--feature', '--security', '--bdd', '--sql'];

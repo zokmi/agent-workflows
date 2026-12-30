@@ -1,8 +1,8 @@
 // @ts-check
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -63,8 +63,7 @@ test('collect_packages.py 收集 npm 與 .NET 直接參考及使用證據', (t) 
     t.skip('找不到 Python 3');
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
 
   const web = join(root, 'web');
   put(web, 'package.json', JSON.stringify({
@@ -189,8 +188,7 @@ test('collect_packages.py 解析 .sln、ProjectReference、集中版本、Privat
     t.skip('找不到 Python 3');
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   const cache = join(root, 'nuget');
   putNuget(cache, 'Acme.Widgets', '1.0.0', { licenseFile: 'LICENSE.txt', dll: fixtureDll });
   putNuget(cache, 'Acme.Analyzers', '2.0.0');
@@ -247,8 +245,7 @@ test('collect_packages.py 的 .NET 設定檔證據只採執行期設定，不採
     t.skip('找不到 Python 3');
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   const api = join(root, 'api');
   const refs = ['Serilog', 'NLog', 'Serilog.Sinks.File', 'Legacy.Pkg', 'Feed.Pkg', 'Launch.Pkg', 'Libman.Pkg', 'Deps.Pkg', 'CfgRuntime.Pkg', 'CfgEnv.Pkg'];
   put(api, 'Api.csproj', [
@@ -284,8 +281,7 @@ test('collect_packages.py 解析浮動與範圍版本，快取缺版本時標記
     t.skip('找不到 Python 3');
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   const cache = join(root, 'nuget');
   putNuget(cache, 'Polly', '8.1.0', { license: 'BSD-3-Clause' });
   putNuget(cache, 'Polly', '8.10.2', { license: 'BSD-3-Clause' });
@@ -371,8 +367,7 @@ test('collect_packages.py 掃描 Angular workspace 的各專案並傳遞 peer、
     t.skip('找不到 Python 3');
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   const web = join(root, 'web');
   /** @type {Record<string, object>} */
   const installed = {
@@ -447,8 +442,7 @@ test('collect_packages.py 遇到不存在或格式錯誤的入口時略過並以
     t.skip('找不到 Python 3');
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   put(root, 'ok/package.json', JSON.stringify({ name: 'ok', dependencies: { lodash: '^4' } }));
   put(root, 'bad/package.json', '{ not json');
   put(root, 'api/Api.csproj', [
@@ -514,8 +508,7 @@ test('collect_packages.py 遇到不存在或格式錯誤的入口時略過並以
 test('npm 欄位型別錯誤時保留其他入口，安裝檔錯誤只警告', (t) => {
   const python = findPython();
   if (!python) return t.skip('找不到 Python 3');
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   put(root, 'bad/package.json', '{"dependencies":{"oops":{}}}');
   put(root, 'list/package.json', '{"devDependencies":[]}');
   put(root, 'ok/package.json', '{"dependencies":{"a":"1","b":"2"}}');
@@ -531,8 +524,7 @@ test('npm 欄位型別錯誤時保留其他入口，安裝檔錯誤只警告', (
 test('條件式 ProjectReference 即使檔案存在也僅警告，包含 ItemGroup 的條件', (t) => {
   const python = findPython();
   if (!python) return t.skip('找不到 Python 3');
-  const root = mkdtempSync(join(tmpdir(), 'tpr-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'tpr-');
   put(root, 'App.csproj', '<Project><ItemGroup><ProjectReference Include="A.csproj" Condition="false"/></ItemGroup><ItemGroup Condition="false"><ProjectReference Include="B.csproj"/></ItemGroup></Project>');
   put(root, 'A.csproj', '<Project/>');
   put(root, 'B.csproj', '<Project/>');

@@ -1,8 +1,8 @@
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,8 +12,7 @@ const policy = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8');
 
 /** 在隔離的家目錄操作兩端，檢查輸出不含私人內容。 */
 function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(), 'wf-'));
-  t.after(() => rmSync(home, { force: true, recursive: true }));
+  const home = createTempDirectory(t, 'wf-');
   const a = join(home, '.claude', 'CLAUDE.md');
   const b = join(home, '.codex', 'AGENTS.md');
   const run = (...args) => {

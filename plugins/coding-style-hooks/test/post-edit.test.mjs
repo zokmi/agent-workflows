@@ -1,7 +1,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { realpathSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const config = new URL('../vendor/references/default-coding-style.md', import.me
 
 /** 建立本次測試專用的工作目錄與子程序環境。 @param {import('node:test').TestContext} t */
 function setup(t) {
-  const area = mkdtempSync(join(tmpdir(), 'style post '));
+  const area = mkdtempSync(join(realpathSync.native(tmpdir()), 'style post '));
   t.after(() => rmSync(area, {recursive: true, force: true}));
   const root = join(area, 'repo');
   mkdirSync(root);

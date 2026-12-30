@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { boundedGit } from './verification.mjs';
 import { createHash } from 'node:crypto';
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -43,7 +43,7 @@ export function deliveryTree(inspect) {
   if (['GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES',
     'GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR'].some(name => process.env[name])) reject('unsupported-environment');
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' };
-  const run = (args, input) => execFileSync('git', ['-C', process.cwd(), '-c', 'core.fsmonitor=false', ...args],
+  const run = (args, input) => boundedGit( ['-C', process.cwd(), '-c', 'core.fsmonitor=false', ...args],
     { cwd: homedir(), env, windowsHide: true, stdio: 'pipe', maxBuffer: 128 * 1024 * 1024, input });
   const line = (...args) => run(args).toString().replace(/\r?\n$/, '');
   const [headTree, parents] = line('show','-s','--format=%T%n%P','HEAD').split('\n');

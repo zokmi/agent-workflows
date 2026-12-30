@@ -6,14 +6,19 @@
  * - 缺少時回 deny，把原因回給 Claude，讓它在同一則回覆平行跑完缺少的審查、處理發現後再 commit
  * - 放行：子代理內的 commit（subagent-driven-development 逐任務 commit）、本對話沒改過檔、讀不到 transcript、git 指令前綴環境變數 SKIP_REVIEW_GATE=1
  * - 限制：審查狀態以「整個對話」計，不分 repo／分支；cd 到別的 repo 再 commit 時以 hook 的 cwd 判斷分支
- * - hook 本身出錯一律放行
+ * - 審查程序發生異常或逾時時拒絕操作
  */
 import {
-  currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
+  gitCommands, isEntryPoint, resolveGitDir,
 } from './lib/common.mjs';
 import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
 import { branchPolicy } from './lib/branch.mjs';
 import { verified } from './lib/evidence.mjs';
+import { runReviewGate } from './lib/review-runner.mjs';
+import { reviewBranch } from './lib/verification.mjs';
+
+/** 交給監督程序核對後輸出決策。 */
+function decision(decision,message){return {decision,message};}
 
 /**
  * 在指令中找出「位於指令開頭位置」的 git commit（排除 commit-tree、commit-graph 與訊息／echo 內提到的文字）。
@@ -49,33 +54,31 @@ export function missingReviews(branch, reviews) {
   return missing;
 }
 
-/** hook 主程式：讀 stdin、掃描 transcript 並在缺審查時 deny。 */
-function main() {
-  const input = readHookInput();
-  if (!input) return;
+/** 核對工作程序輸入、掃描 transcript 並在缺審查時 deny。 */
+export function evaluateCommit(input) {
   const command = (input.tool_input && input.tool_input.command) || '';
   const commits = gitCommands(command, 'commit',input.tool_name).filter(commit => !commit.skip);
   const prefix = input.tool_name === 'PowerShell' ? "$env:SKIP_REVIEW_GATE='1';" : 'SKIP_REVIEW_GATE=1';
   if (!commits.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path, { since: 'first' });
   for (const commit of commits) {
-    if (commit.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的提交審查，請使用明確的 git -C 路徑。');
+    if (commit.dir === undefined) return decision('ask','無法確認目標倉庫的提交審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(commit.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
-    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對。純暫存或完整提交先用 --check-equivalence，符合條件才可 --reuse 並重新 --verify。');
+    if (evidence === false) return decision('deny', 'delivery-review 紀錄過期、缺項或無法核對。純暫存或完整提交先用 --check-equivalence，符合條件才可 --reuse 並重新 --verify。');
     if (evidence && evidence.commitReady !== undefined) {
-      if (!evidence.commitReady) return emitPreToolUse('deny', '索引與已審交付樹不同，請核對完整提交範圍。');
-      if (!plainCommit(command)) return emitPreToolUse('deny', '無法證明提交範圍，請單獨使用 git commit 或 git commit -m 加上靜態訊息。');
+      if (!evidence.commitReady) return decision('deny', '索引與已審交付樹不同，請核對完整提交範圍。');
+      if (!plainCommit(command)) return decision('deny', '無法證明提交範圍，請單獨使用 git commit 或 git commit -m 加上靜態訊息。');
     }
     if (evidence || input.agent_id) continue;
-    const branch = currentBranch(cwd) || '';
+    const branch = reviewBranch(cwd);
     // Codex 不提供 Claude 編輯紀錄。功能分支必須先有可核對的候選證據。
     if (input.codex && isFeatureBranch(branch)) {
-      return emitPreToolUse('deny','功能分支提交前請完成 delivery-review 並保存當前候選的審查紀錄。');
+      return decision('deny','功能分支提交前請完成 delivery-review 並保存當前候選的審查紀錄。');
     }
     const missing = missingReviews(branch, reviews);
     if (missing.length === 0) continue;
-    return emitPreToolUse(
+    return decision(
       'deny',
       `新功能分支 ${branch} commit 前必須先完成審查（本對話第一次改檔後跑過一次即可），目前缺少：${missing.join('、')}。` +
         `請在同一則回覆用 Skill 工具平行啟動上述審查（範圍：本分支相對整合分支 merge base 的 diff 加上未 commit 的變更），` +
@@ -89,4 +92,5 @@ function plainCommit(command) {
   return /^(?:&[ \t]+)?git(?:\.exe)?[ \t]+commit(?:[ \t]+(?:-m|--message)[ \t]+(?:'[^'\r\n]*'|"[^"$`\\\r\n]*"|[\w.:-]+))*$/.test(command.trim());
 }
 
-if (isEntryPoint(import.meta.url)) runSafely('commit-review-gate', main);
+// 讓入口先完成模組初始化，避免核對工作程序相依時循環等待。
+if (isEntryPoint(import.meta.url)) void runReviewGate('commit');

@@ -1,6 +1,6 @@
 // @ts-check
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -16,7 +16,7 @@ const defaultFile = fileURLToPath(new URL('../references/default-coding-style.md
 
 /** 建立隔離的測試工作根，測試完成時清除。 @param {import('node:test').TestContext} context */
 function projectRoot(context) {
-  const root = mkdtempSync(join(tmpdir(), 'coding-style-writers-'));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'coding-style-writers-'));
   context.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }

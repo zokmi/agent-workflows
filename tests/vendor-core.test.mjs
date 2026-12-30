@@ -1,15 +1,15 @@
 // @ts-check
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 
 test('同步所有核心檔及預設規範並抓出遺漏、內容漂移和多餘檔案', t => {
-  const root = mkdtempSync(join(tmpdir(), 'style vendor '));
-  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const root = createTempDirectory(t, 'style vendor ');
   const entry = join(root, 'scripts/vendor-core.mjs');
   const core = 'skills/coding-style/lib/';
   const defaults = 'skills/coding-style/references/default-coding-style.md';
