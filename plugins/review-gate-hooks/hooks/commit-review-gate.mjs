@@ -92,4 +92,5 @@ function plainCommit(command) {
   return /^(?:&[ \t]+)?git(?:\.exe)?[ \t]+commit(?:[ \t]+(?:-m|--message)[ \t]+(?:'[^'\r\n]*'|"[^"$`\\\r\n]*"|[\w.:-]+))*$/.test(command.trim());
 }
 
-if (isEntryPoint(import.meta.url)) await runReviewGate('commit');
+// 讓入口先完成模組初始化，避免核對工作程序相依時循環等待。
+if (isEntryPoint(import.meta.url)) void runReviewGate('commit');

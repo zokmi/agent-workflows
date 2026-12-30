@@ -95,7 +95,8 @@ export function evaluatePush(input) {
   }
 }
 
-if (isEntryPoint(import.meta.url)) await runReviewGate('push');
+// 讓入口先完成模組初始化，避免核對工作程序相依時循環等待。
+if (isEntryPoint(import.meta.url)) void runReviewGate('push');
 
 /**
  * 只排除試跑、純刪除與純標籤推送，混合 refspec 仍須審查。

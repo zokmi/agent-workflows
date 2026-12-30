@@ -55,6 +55,23 @@ export function supervise(kind,input,{exe=process.execPath,args,limit=12000}={})
   });
 }
 
+/** 模組載入也計入預算。未完成初始化時不得因事件迴圈清空而無輸出。 */
+async function checkQuery(kind,raw,deadline){
+  const end=Math.min(deadline,performance.now()+10000);
+  let timer;
+  const timeout=new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('timeout')),Math.max(1,end-performance.now()));
+  });
+  try{
+    const {parseInput,isSimpleQuery}=await Promise.race([import('./review-input.mjs'),timeout]);
+    if(!isSimpleQuery(parseInput(kind,raw)))return false;
+    // 仍核對實際工作模組及兩支入口，避免損壞的安裝被視為成功。
+    const module=await Promise.race([import('./review-worker.mjs'),timeout]);
+    if(typeof module.review!=='function'||performance.now()>=end)throw Error('invalid worker');
+    return true;
+  }finally{clearTimeout(timer);}
+}
+
 /** 將 stdin 等待時間計入宿主預算。只有明確通過時才不輸出決策。 */
 export async function runReviewGate(kind){
   const deadline=performance.now()+12000;
@@ -68,7 +85,12 @@ export async function runReviewGate(kind){
       if(input.length>8*1024*1024)throw Error('oversized');
     }
     clearTimeout(timer);
-    result=await supervise(kind,input,{limit:deadline-performance.now()});
+    if(await checkQuery(kind,input,deadline)){
+      result={decision:'pass'};
+    }else{
+      result=await supervise(kind,input,{limit:deadline-performance.now()});
+    }
+    if(performance.now()>=deadline)result=expired;
   }catch{
     result=performance.now()>=deadline?expired:failure;
   }finally{clearTimeout(timer);}

@@ -26,6 +26,7 @@ const core=[
   'tests/vendor-core.test.mjs',
   'tests/plugin-layout.test.mjs',
   'plugins/review-gate-hooks/test/review-timeout.test.mjs',
+  'plugins/review-gate-hooks/test/review-fast-path.test.mjs',
   'tests/temp-directory.test.mjs',
   'tests/test-suite.test.mjs',
 ];
