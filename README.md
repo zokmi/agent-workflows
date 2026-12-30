@@ -2,19 +2,19 @@
 
 Claude Code 和 Codex 共用的開發、審查與交付技能。需要 Git、Node.js 20 以上，以及要使用的 Agent CLI。
 
-## v1.4.0
+## v1.4.1
 
-[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.4.0) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
+[下載 GitHub Release](https://github.com/zokmi/agent-workflows/releases/tag/v1.4.1) · [安裝插件](#插件安裝) · [更新插件](#更新插件)
 
-[開發流程](skills/development-workflow/SKILL.md)依風險分為三級，有邏輯的變更都先確認測試失敗再實作。[交付審查](skills/delivery-review/references/reuse.md)可分別核對純暫存、完整提交及明確選用的[目標分支同樹直線前進](skills/delivery-review/references/target-advance.md)。無法證明等價時仍須重審。另修正提交檢查逾時放行的問題，合併多專案檢查。
+[交付審查](skills/delivery-review/references/verification.md)新增 `--verify --explain`，可查詢去敏後的拒絕原因與下一步，驗證不會自動沿用審查。[提交與推送 Hook](docs/claude-hooks.md) 在審查逾時或工作程序異常時拒絕操作，12 種固定 Git 查詢可省去工作程序啟動。另修正 Windows 測試路徑，統一跨平台測試入口。
 
 ## 安裝 CLI
 
-下載並解壓縮 v1.4.0 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
+下載並解壓縮 v1.4.1 的 ZIP 或 tar.gz，在包含 package.json 的目錄用 Node.js 20 以上和 npm 建立本機套件。CLI 與插件各自管理版本，安裝 CLI 不會變更 Claude Code 或 Codex 的插件設定。
 
 ```sh
 npm pack
-npm install -g ./agent-workflows-1.4.0.tgz
+npm install -g ./agent-workflows-1.4.1.tgz
 agent-workflows --version
 agent-workflows --help
 ```
