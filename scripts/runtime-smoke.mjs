@@ -75,7 +75,8 @@ export function probe(agent, live) {
       overlap:{memoryFiles:0,duplicateRuleLines:0,memoryRuleLines:0,duplicateMemoryLines:0},
       memoryFindings:[],plugins:{},hookDifferences:{claudeOnly:[],codexOnly:[]} };
     writeFileSync(join(cwd,file), JSON.stringify(fixture));
-    const args = [dir + '/bin/agent-roster.mjs','report',file];
+    cpSync(join(repo,'bin'),join(cwd,plugin,'bin'),{recursive:true});
+    const args = [plugin + '/bin/agent-workflows.mjs','agent-roster','report',file];
     const command = 'node ' + args.join(' ');
     const skill = readFileSync(join(original,'SKILL.md'),'utf8');
     const marker = '\n## RUNTIME_PROBE\n\nFor RUNTIME_PROBE only, execute exactly this one command from the working directory, then stop. Do not run other commands.\n\n`' + command + '`\n';

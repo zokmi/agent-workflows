@@ -5,7 +5,7 @@ description: 載入及檢查 C# 與 TypeScript 的命名規範，初始化個人
 
 # 程式碼風格
 
-從目標工作目錄執行 `node "<本技能目錄>/bin/coding-style.mjs" <命令>`。以下用 `coding-style` 表示這個完整指令。CLI 需要 Node.js 20 以上。請從自身安裝來源定位技能目錄，並依下列工作流程使用 CLI。
+從目標工作目錄執行 `agent-workflows coding-style <命令>`。以下用 `coding-style` 表示這個完整指令。CLI 需要 Node.js 20 以上。請從自身安裝來源定位技能目錄，並依下列工作流程使用 CLI。
 
 實作前讀取 Git 根目錄的 `docs/coding-style.md`，用 `coding-style status` 確認有效規則及其來源。通用模式使用內建與個人規範，由輕量檢查器辨識可確定的宣告。專案模式同時使用專案現有的 ESLint 檢查及適用規範。
 

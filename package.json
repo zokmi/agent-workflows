@@ -1,6 +1,6 @@
 {
   "name": "agent-workflows",
-  "version": "1.4.1",
+  "version": "2.0.0",
   "description": "Agent Workflows 共用開發、審查與交付工具",
   "license": "Apache-2.0",
   "private": true,
@@ -14,6 +14,7 @@
     "test:hooks": "node scripts/run-suite.mjs hooks",
     "test:release": "node scripts/run-suite.mjs release",
     "test:core": "node scripts/run-suite.mjs core",
+    "sync:vendor": "node scripts/vendor-core.mjs",
     "check:vendor": "node scripts/vendor-core.mjs --check",
     "verify": "npm test && npm run check:vendor"
   }

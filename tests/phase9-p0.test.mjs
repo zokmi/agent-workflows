@@ -1,3 +1,4 @@
+import { installedCli } from './helpers/installed-cli.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { symlinkSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,20 +23,20 @@ function fixture(t) {
   }
   /** 執行指定安裝副本並核對退出碼與遮蔽。 */
   function run(path, args, status=0) {
-    const r = spawnSync(process.execPath, [path,...args], {cwd:home, encoding:'utf8',
+    const r = spawnSync(process.execPath, [...path,...args], {cwd:home, encoding:'utf8',
       env:{...process.env, HOME:home, USERPROFILE:home}});
     assert.doesNotMatch(r.stdout+r.stderr, /PRIVATE/);
     assert.equal(r.status,status,r.stderr+r.stdout.slice(0,200));
     return JSON.parse(r.stdout || r.stderr);
   }
-  const roster = join(root,'skills/agent-roster/bin/agent-roster.mjs');
+  const roster = [join(root,'bin/agent-workflows.mjs'),'agent-roster'];
   const compare = (...args) => run(roster,['compare','--home',home,'--project',home,...args]);
   return {home,put,run,compare,roster};
 }
 
 test('B1 受管舊版、同步及私人修改分別提示，健檢不寫入', t => {
   const {home,put,run,compare,roster} = fixture(t);
-  const cfg = join(root,'skills/workflow-config/bin/workflow-config.mjs');
+  const cfg = [join(root,'bin/agent-workflows.mjs'),'workflow-config'];
   const body = 'PRIVATE';
   const hash = createHash('sha256').update(body).digest('hex');
   const old = '<!-- workflow-config:begin sha256='+hash+' -->\n'+body+'\n<!-- workflow-config:end -->';
@@ -105,7 +106,7 @@ function caches(f,agent) {
 
 test('B3 排程、設定、Hook 及額外工具可阻擋清理，排除相似版號與其他插件',t=>{
   const f=fixture(t), {base,args}=caches(f,'codex');
-  const cli=join(root,'skills/development-workflow/bin/cleanup-check.mjs');
+  const cli=[join(root,'bin/agent-workflows.mjs'),'cleanup-check'];
   const check=(status=1)=>f.run(cli,args,status);
   assert.equal(check(0).ready,true);
   const old = base+'1.0.0/bin/PRIVATE.mjs';
@@ -126,7 +127,7 @@ test('B3 排程、設定、Hook 及額外工具可阻擋清理，排除相似版
 
 test('B3 Claude 多作用域、缺少排程清單及目標版本不符均不可放行',t=>{
   const f=fixture(t), {base,args}=caches(f,'claude');
-  const cli=join(root,'skills/development-workflow/bin/cleanup-check.mjs');
+  const cli=[join(root,'bin/agent-workflows.mjs'),'cleanup-check'];
   assert.ok(f.run(cli,args.slice(0,-2),1).blockers.includes('tasks-unknown'));
   const rows=['1.0.1','1.0.0'].map(version=>({version,installPath:join(f.home,base,version)}));
   f.put('.claude/plugins/installed_plugins.json',{plugins:{'demo@m':rows}});
@@ -147,19 +148,19 @@ test('兩端安裝副本都能檢查政策、插件差異與清理條件', t=>{
   put('tasks.json','\uFEFF'+JSON.stringify({complete:true,actions:[]}));
   for (const [folder,{args}] of [['.claude',claude],['.agents',codex]]) {
     const skills=join(home,folder,'skills');
-    run(join(skills,'workflow-config/bin/workflow-config.mjs'),['sync','--home',home]);
-    const report=run(join(skills,'agent-roster/bin/agent-roster.mjs'),['compare','--home',home,'--project',home,
+    run([installedCli(skills),'workflow-config'],['sync','--home',home]);
+    const report=run([installedCli(skills),'agent-roster'],['compare','--home',home,'--project',home,
       '--codex-plugins',join(home,'installed.json')]);
     assert.equal(report.workflowConfig.action,'none');
     assert.equal(report.pluginReviews[0].action,'none');
-    assert.equal(run(join(skills,'development-workflow/bin/cleanup-check.mjs'),args).ready,true);
+    assert.equal(run([installedCli(skills),'cleanup-check'],args).ready,true);
   }
 });
 
 test('工作流程 CLI 經目錄連結啟動也會執行', t=>{
   const {home,run}=fixture(t);
   const alias=join(home,'alias');
-  symlinkSync(join(root,'skills/workflow-config'),alias,process.platform==='win32'?'junction':'dir');
-  const status=run(join(alias,'bin/workflow-config.mjs'),['status','--home',home]);
+  symlinkSync(root,alias,process.platform==='win32'?'junction':'dir');
+  const status=run([join(alias,'bin/agent-workflows.mjs'),'workflow-config'],['status','--home',home]);
   assert.equal(status.claude.state,'missing');
 });

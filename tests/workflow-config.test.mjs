@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const cli = fileURLToPath(new URL('../skills/workflow-config/bin/workflow-config.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs', import.meta.url));
 const policy = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8');
 
 /** 在隔離的家目錄操作兩端，檢查輸出不含私人內容。 */
@@ -16,7 +16,7 @@ function fixture(t) {
   const a = join(home, '.claude', 'CLAUDE.md');
   const b = join(home, '.codex', 'AGENTS.md');
   const run = (...args) => {
-    const result = spawnSync(process.execPath, [cli, ...args.filter(arg => arg !== false), '--home', home], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [cli, 'workflow-config', ...args.filter(arg => arg !== false), '--home', home], { encoding: 'utf8' });
     assert.doesNotMatch(result.stdout + result.stderr, /PRIVATE/);
     assert.equal(result.status, args.includes(false) ? 2 : 0, result.stderr);
     return JSON.parse(result.stdout || result.stderr);
@@ -95,7 +95,7 @@ test('模擬第二端暫存檔寫入失敗，清除半成品並復原第一端',
     };
     syncBuiltinESMExports();`;
   const result = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(mock),
-    cli, 'sync', '--home', home], { encoding: 'utf8' });
+    cli, 'workflow-config', 'sync', '--home', home], { encoding: 'utf8' });
   assert.equal(result.status, 2);
   assert.equal(JSON.parse(result.stderr).error, 'io');
   assert.deepEqual(readdirSync(join(home, '.claude')), ['CLAUDE.md']);

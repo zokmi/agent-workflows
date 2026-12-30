@@ -5,7 +5,7 @@ description: 開發新需求、修正臭蟲、資安問題或管理工作樹、�
 
 # 開發工作流
 
-管理工作樹、發布、插件切版或排查 CI 容量時，從可信任的安裝目錄依[生命週期指引](references/lifecycle.md)核對倉庫、分支及授權。切版逐端執行 `node bin/cleanup-check.mjs`，確認參照與功能前保留舊版。隔離前核實本輪程序快照、無使用中標記及核准的預覽摘要。
+管理工作樹、發布、插件切版或排查 CI 容量時，從可信任的安裝目錄依[生命週期指引](references/lifecycle.md)核對倉庫、分支及授權。切版逐端執行 `agent-workflows cleanup-check`，確認參照與功能前保留舊版。隔離前核實本輪程序快照、無使用中標記及核准的預覽摘要。
 
 發現有證據且可重用的規範缺口時，依 [propose-workflow-rule](../propose-workflow-rule/SKILL.md) 提案。等待具體條文及 PR 範圍確認期間，繼續已授權的工作。
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { hash } from '../skills/agent-roster/lib/memory-index.mjs';
 import { checkup } from '../skills/custom-skills/bin/checkup.mjs';
 
-const cli = fileURLToPath(new URL('../skills/custom-skills/bin/custom-skills.mjs',import.meta.url));
+const cli = fileURLToPath(new URL('../bin/agent-workflows.mjs',import.meta.url));
 
 /** 以兩端共用的合成家目錄模擬排程及跨次更新。 */
 function fixture(t) {
@@ -25,7 +25,7 @@ function fixture(t) {
   const file=put(join(home,'original.json'),{records:[{project:'PRIVATE',file:'one.md',status:'有效',
     skillsMatching:[],sha256:hash('one')}]});
   add('two','two');
-  const run=(action,...args)=>spawnSync(process.execPath,[cli,action,file,'--home',home,'--memory-root',root,...args],
+  const run=(action,...args)=>spawnSync(process.execPath,[cli, 'custom-skills',action,file,'--home',home,'--memory-root',root,...args],
     {cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
   const ok=(...args)=>{
     const r=run(...args);

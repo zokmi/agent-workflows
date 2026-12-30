@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../',import.meta.url));
-const roster = join(repo,'skills/agent-roster/bin/agent-roster.mjs');
+const roster = [join(repo,'bin/agent-workflows.mjs'),'agent-roster'];
 
 /** 測試只使用臨時家目錄、合成能力及記憶。 */
 function fixture(t) {
@@ -20,7 +20,7 @@ function fixture(t) {
     writeFileSync(file,typeof data==='string'?data:JSON.stringify(data));
     return file;
   };
-  const run = (file,...args)=>spawnSync(process.execPath,[file,...args],{
+  const run = (file,...args)=>spawnSync(process.execPath,[...file,...args],{
     cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home},
   });
   const ok = (...args)=>{
@@ -85,7 +85,7 @@ test('B7 重複規則分開計算管理區塊、技能文件及手動維護',t=>
 
 test('B8 追查索引漏列、孤立、封存變更、缺檔與歧義，不輸出檔名',t=>{
   const {put,ok,run}=fixture(t);
-  const file=join(repo,'skills/custom-skills/bin/custom-skills.mjs');
+  const file=[join(repo,'bin/agent-workflows.mjs'),'custom-skills'];
   const rows=['old.md','new.md','gone.md','same.md'].map((file,i)=>({file,project:'p',topic:'bdd',status:'已封存',sha256:'a'.repeat(64),identity:String(i).repeat(64)}));
   const before=put('before',{records:rows});
   const current=put('current',{records:[{...rows[0],sha256:'b'.repeat(64)},rows[1],{...rows[2],missing:true},rows[3],

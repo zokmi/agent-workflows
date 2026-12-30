@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { installAgent } from '../lib/install.mjs';
 import { stamp } from '../lib/marker.mjs';
 
-const entry = fileURLToPath(new URL('../bin/agent-roster.mjs', import.meta.url));
+const entry = fileURLToPath(new URL('../../../bin/agent-workflows.mjs', import.meta.url));
 
 /** 建立已蓋章候選檔與目的地目錄。 @param {import('node:test').TestContext} t */
 function setup(t) {
@@ -122,7 +122,7 @@ test('路徑含 junction／符號連結或目的地為硬連結時拒絕寫入',
 test('CLI install 以退出碼回報是否寫入', (t) => {
   const { candidate, destination } = setup(t);
   /** @param {string[]} args */
-  const cli = (args) => spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' });
+  const cli = (args) => spawnSync(process.execPath, [entry, 'agent-roster', ...args], { encoding: 'utf8' });
   const first = cli(['install', candidate, destination]);
   assert.deepEqual([first.status, /WouldInstall 已寫入/.test(first.stdout)], [0, true]);
   assert.equal(cli(['install', candidate, destination]).status, 0);

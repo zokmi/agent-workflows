@@ -5,7 +5,7 @@ description: 使用者要求保存工作進度、換 Claude Code 或 Codex 接�
 
 # 跨會話交接
 
-在目標工作目錄執行 `node "<本技能目錄>/bin/handoff.mjs" save|resume|close|import|list|audit|archive|classify|migrate`。需要 Node.js 20、Git 及同包 delivery-review。兩端使用相同 worktree 即可共用。交接檔在該工作樹的 Git 私有目錄，每個工作樹一份現行紀錄。移除 worktree 前連同封存檔檢查並按授權另存。
+在目標工作目錄執行 `agent-workflows session-handoff save|resume|close|import|list|audit|archive|classify|migrate`。需要 Node.js 20、Git 及同包 delivery-review。兩端使用相同 worktree 即可共用。交接檔在該工作樹的 Git 私有目錄，每個工作樹一份現行紀錄。移除 worktree 前連同封存檔檢查並按授權另存。
 
 ## 整理舊分支記憶
 

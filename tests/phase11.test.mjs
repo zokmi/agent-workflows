@@ -34,7 +34,7 @@ test('Codex 插件四事件涵蓋八個用途，保護決策不得降級為 ask'
   for(const f of ['old/pack','old'])fs.utimesSync(join(cache,f),100,100);
   put(join(cwd,'Good.cs'),'public class GoodName { }\n');git('add','Good.cs');
   /** 只在暫存倉庫建立合成審查紀錄。 */
-  const candidate=(...args)=>JSON.parse(run(process.execPath,[join(skill,'delivery-review/bin/candidate.mjs'),'HEAD',...args],{cwd,env,stdio:'pipe'}));const check=candidate();candidate('--expect',check.fingerprint,'--record',...check.reviews.map(name=>name+'='+createHash('sha256').update('SYNTHETIC-ONLY-'+name).digest('hex')));
+  const candidate=(...args)=>JSON.parse(run(process.execPath,[join(root,'bin/agent-workflows.mjs'),'delivery-review','HEAD',...args],{cwd,env,stdio:'pipe'}));const check=candidate();candidate('--expect',check.fingerprint,'--record',...check.reviews.map(name=>name+'='+createHash('sha256').update('SYNTHETIC-ONLY-'+name).digest('hex')));
   /** 使用宿主傳入的欄位實際執行插件入口。 */
   function call(command,event='PreToolUse',work=cwd) {
     const tool_name=event==='PostToolUse'?'apply_patch':event==='PreToolUse'?'Bash':undefined;

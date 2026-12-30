@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../',import.meta.url));
-const roster = join(repo,'skills/agent-roster/bin/agent-roster.mjs');
+const roster = [join(repo,'bin/agent-workflows.mjs'),'agent-roster'];
 
 /** 測試只使用臨時家目錄、合成能力及記憶。 */
 function fixture(t) {
@@ -20,7 +20,7 @@ function fixture(t) {
     writeFileSync(file,typeof data==='string'?data:JSON.stringify(data));
     return file;
   };
-  const run = (file,...args)=>spawnSync(process.execPath,[file,...args],{
+  const run = (file,...args)=>spawnSync(process.execPath,[...file,...args],{
     cwd:home,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home},
   });
   const ok = (...args)=>{
@@ -73,7 +73,7 @@ test('B10 歷次趨勢可辨識持續、改善及復發，拒絕範圍混用',t=
 
 test('B11 生命週期依核准版本及雙端狀態提出建議，不可藉由報告寫入',t=>{
   const {home,put,ok,run,path}=fixture(t);
-  const cli=join(repo,'skills/custom-skills/bin/custom-skills.mjs');
+  const cli=[join(repo,'bin/agent-workflows.mjs'),'custom-skills'];
   const invoke=(...args)=>ok(cli,...args,'--home',home);
   put('private-demo/SKILL.md','---\nname: private-demo\ndescription: test\n---\nPRIVATE');
   const {digest}=invoke('import',path('private-demo'),'--apply');
@@ -99,7 +99,7 @@ test('B10 趨勢拒絕硬連結、遠端路徑及超限檔案，允許一次標�
   const data=compare();
   const file=put('first.json',data);
   const second=put('second.json',data);
-  const piped=spawnSync(process.execPath,[roster,'trend','-',second],{encoding:'utf8',input:JSON.stringify(data)});
+  const piped=spawnSync(process.execPath,[...roster,'trend','-',second],{encoding:'utf8',input:JSON.stringify(data)});
   assert.equal(piped.status,0,piped.stderr);
   assert.equal(run(roster,'trend','//untrusted.invalid/share/report.json',second).status,2);
   linkSync(file,path('linked'));

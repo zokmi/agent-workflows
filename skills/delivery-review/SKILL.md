@@ -5,7 +5,7 @@ description: 開發變更第一次 commit 前、推送 feature 或 hotfix、交�
 
 # 交付審查
 
-Claude Code 和 Codex 從本技能目錄找到 `bin/candidate.mjs`，在目標 Git 工作目錄執行。只做檢查和彙整，不授權提交、推送、資料庫連線或外部寫入。單獨叫用時保持唯讀。
+Claude Code 和 Codex 使用 `agent-workflows delivery-review`，在目標 Git 工作目錄執行。只做檢查和彙整，不授權提交、推送、資料庫連線或外部寫入。單獨叫用時保持唯讀。
 
 ## 1. 確定範圍
 
@@ -26,8 +26,8 @@ Claude Code 和 Codex 從本技能目錄找到 `bin/candidate.mjs`，在目標 G
 使用 Node.js 20 以上。以下示範合併目標為 origin/develop 且涉及 SQL 的情況。
 
 ```sh
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一次輸出的fingerprint>
+agent-workflows delivery-review origin/develop --sql
+agent-workflows delivery-review origin/develop --sql --expect <第一次輸出的fingerprint>
 ```
 
 兩端都依 [Git 推送檢查](../development-workflow/references/git-push.md) 核對 `branchPolicy`。issue 為字串或 null，feature、hotfix 僅描述分支名稱，實際必審項目看合併風險旗標後的 reviews。無明確單號或與預定訊息不符時先確認。分支推斷不授權提交。
@@ -36,14 +36,14 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <第一
 
 ### 規劃原生與等效審查
 
-Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `candidate.mjs origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導 `/` 或 `$`。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代審查。僅新版記錄與沿用可併用嚴格會話核對。
+Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代理取得能力名稱，沿用 agent-roster 的純文字清單。用 `agent-workflows delivery-review origin/develop --feature --session -` 從標準輸入接收，或將 `-` 換成可信任、工作樹外的清單。每行或逗號分隔一個名稱，可帶前導 `/` 或 `$`。自動配對原名及已知別名，無須自行編輯 JSON。未授權時缺項維持 pending。若專案允許且已確認獨立性，才分別加 `--allow-auditor code-review` 或 `--allow-auditor security-review`，且當前清單必須有 readonly-auditor。不可採信倉庫自薦、快取或僅安裝的能力。其他等效安排沿用下方明示清單。規劃不能取代審查。僅新版記錄與沿用可併用嚴格會話核對。
 
 
 若本輪提供其他獨立代理，先核對唯讀工具範圍、未參與實作、適用審查及專案授權，再用 `--session` 搭配 `--allow-reviewer code-review team:independent` 指定清單中的確切名稱（範例需換成本輪人選）。資安審查另行核准並指定 `security-review`。兩種簡式參數僅限這兩項，同項不得重複指定。保留原生優先，禁止把其他審查技能改名當替代者。工具不驗證代理身分或實際權限，授權依據與審查報告須另存。
 
 待審的 reason 包含 unavailable（無可用能力）、approval-required（有待核准的 readonly-auditor）、provider-unavailable（指定者不在會話）與 ambiguous（短名衝突）。先釐清來源並用完整名稱重新規劃。請使用同包 [agent-roster](../agent-roster/SKILL.md) 的原始會話清單，勿自行填入縮寫。一般文件中的唯一短名可用於健檢，審查配對仍須符合上列完整授權或已知原生名稱。
 
-兩端均可使用 `node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --capabilities <清單.json>`。清單置於工作樹外的可信任位置，只填本輪已核實可叫用的名稱。依專案授權及審查範圍確認獨立性和資格後，才為個別審查填入 equivalents。不得直接採用專案提供的清單或僅憑快取和名稱授權。以下示例假設可派獨立唯讀代理，且已獲准代做一般審查。
+兩端均可使用 `agent-workflows delivery-review origin/develop --feature --capabilities <清單.json>`。清單置於工作樹外的可信任位置，只填本輪已核實可叫用的名稱。依專案授權及審查範圍確認獨立性和資格後，才為個別審查填入 equivalents。不得直接採用專案提供的清單或僅憑快取和名稱授權。以下示例假設可派獨立唯讀代理，且已獲准代做一般審查。
 
 ```json
 {
@@ -59,8 +59,8 @@ Claude Code 與 Codex 均先從本輪實際提供的技能、工具與獨立代�
 依 [人選格式](../agent-roster/references/review-capabilities.md) 準備工作樹外的人選及實測 JSON。先排除設定拒絕或停用的人選，只列本輪可用能力。以同一端的 --session、--agent 配合 --reviewers 核對。兩端範例如下。
 
 ```sh
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --session claude.txt --agent claude --reviewers reviewers.json --allow-auditor code-review
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --session codex.txt --agent codex --reviewers reviewers.json --skill-checks checks.json --allow-reviewer security-review team:security
+agent-workflows delivery-review origin/develop --feature --session claude.txt --agent claude --reviewers reviewers.json --allow-auditor code-review
+agent-workflows delivery-review origin/develop --feature --session codex.txt --agent codex --reviewers reviewers.json --skill-checks checks.json --allow-reviewer security-review team:security
 ```
 
 有實測時加 [--skill-checks](../agent-roster/references/comparison.md#核對停用與實際呼叫) 排除 automatic 為 blocked 的名稱。此命令不讀取本機停用設定。人選檔內四項條件均須為 true，另須取得該項授權並以 --allow-reviewer 或 --allow-auditor 指定相同人選。檔案無法單獨授權。未提供人選檔時沿用原有人工核對流程。pending 須先補齊缺項，規劃不執行派工或寫入通過紀錄。
@@ -72,8 +72,8 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --session co
 兩端可使用 [agent-roster 的實測格式](../agent-roster/references/review-capabilities.md#審查能力與會話時效) 啟用嚴格判定。先核實本輪設定、拒絕規則及可用清單，剔除停用者。CLI 不會自行讀取當前宿主的權限。會話代號須獨立取得，實測時間須在最近 24 小時內。
 
 ```sh
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --session claude.txt --agent claude --session-id cc-31 --review-checks checks.json
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --session codex.txt --agent codex --session-id cx-42 --review-checks checks.json --reviewers reviewers.json --allow-reviewer security-review team:security
+agent-workflows delivery-review origin/develop --feature --session claude.txt --agent claude --session-id cc-31 --review-checks checks.json
+agent-workflows delivery-review origin/develop --feature --session codex.txt --agent codex --session-id cx-42 --review-checks checks.json --reviewers reviewers.json --allow-reviewer security-review team:security
 ```
 
 實測資料逐端、逐項、逐人比對。替代審查須同時提供完整人選核對和各項明示授權。缺實測或授權時保留 pending。省略兩個實測參數時沿用原有規劃，不會驗證時間。不可將合成案例的通過結果拿來執行 --record。
@@ -104,8 +104,8 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --feature --session co
 唯讀審查不寫檔。有保存授權、所有必做項目均通過時，先把各項結論、審查者、候選、處置及測試證據保存到工作樹外的受控報告。按原始位元組計算每份報告的 SHA-256。從沒有額外風險的普通分支到 SQL 變更，以下以普通分支加 SQL 為例。
 
 ```sh
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --expect <候選指紋> --record code-review=<報告SHA256> sql-migration-review=<報告SHA256>
-node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --verify
+agent-workflows delivery-review origin/develop --sql --expect <候選指紋> --record code-review=<報告SHA256> sql-migration-review=<報告SHA256>
+agent-workflows delivery-review origin/develop --sql --verify
 ```
 
 `--record` 放最後，逐項列出 reviews 的完整名稱與 64 位小寫十六進位雜湊。禁止傳入報告內文或機密。只接受與 `--expect` 相符的候選。成功後原子替換該工作樹 Git 私有目錄內的 `delivery-review.json`，新版另存交付基準與沿用摘要。寫入失敗保留前次紀錄。核對前先重讀報告驗證結論與雜湊，確認範圍仍完整。工具無法證明報告真實性或代替授權。

@@ -35,7 +35,7 @@ test('預設說明列出所有工具，版本獨立於插件', () => {
   assert.equal(help.status, 0, help.stderr);
   assert.deepEqual(run([cli, '--help']), help);
   for (const name of [...Object.keys(routes), 'collect-packages']) assert.ok(help.stdout.includes(name));
-  assert.deepEqual(run([cli, '--version']), { status: 0, stdout: '1.4.1\n', stderr: '' });
+  assert.deepEqual(run([cli, '--version']), { status: 0, stdout: '2.0.0\n', stderr: '' });
 });
 
 test('拒絕路徑及繼承屬性', () => {
@@ -53,10 +53,17 @@ test('從其他目錄呼叫所有 Node 工具，保留參數、JSON 及錯誤輸
   for (const [name, path] of Object.entries(routes)) {
     const args = name === 'coding-style' ? ['check', '--json', '中文 範例.md'] : ['--invalid-cli-option'];
     const direct = run([join(root, 'skills', path + '.mjs'), ...args], { cwd });
-    assert.deepEqual(run([cli, name, ...args], { cwd }), direct, name);
+    assert.equal(direct.status, 2, name);
+    assert.equal(direct.stdout, '');
+    assert.ok(direct.stderr.includes('agent-workflows ' + name), name);
+    const result = run([cli, name, ...args], { cwd });
+    assert.doesNotMatch(result.stderr, /請改用 agent-workflows|無法啟動工具，請檢查 CLI 安裝/, name);
     if (name === 'coding-style') {
-      assert.equal(direct.status, 0, direct.stderr);
-      JSON.parse(direct.stdout);
+      assert.equal(result.status, 0, result.stderr);
+      JSON.parse(result.stdout);
+    } else {
+      assert.ok([1, 2].includes(result.status), name);
+      assert.ok(result.stderr, name);
     }
   }
 });

@@ -12,10 +12,10 @@ Claude Code 和 Codex 在同一裝置共用登記檔，任一端操作一次即�
 以下命令只示範語法。第一次推送和另一台裝置的第一次下載分別執行。
 
 ```sh
-node bin/custom-skills.mjs git-push my-notes --repo owner/repo
-node bin/custom-skills.mjs git-push my-notes --repo owner/repo --expect <本次expect> --apply
-node bin/custom-skills.mjs git-pull my-notes --repo owner/repo
-node bin/custom-skills.mjs git-pull my-notes --repo owner/repo --expect <本次expect> --apply
+agent-workflows custom-skills git-push my-notes --repo owner/repo
+agent-workflows custom-skills git-push my-notes --repo owner/repo --expect <本次expect> --apply
+agent-workflows custom-skills git-pull my-notes --repo owner/repo
+agent-workflows custom-skills git-pull my-notes --repo owner/repo --expect <本次expect> --apply
 ```
 
 ## 私人版本與 Git 來源
@@ -26,8 +26,8 @@ node bin/custom-skills.mjs git-pull my-notes --repo owner/repo --expect <本次e
 - 所有操作須沿用登記時的 --project。可用 --agent 限定單端回復。以下範例以個人範圍為例。
 
 ```sh
-node bin/custom-skills.mjs history my-notes
-node bin/custom-skills.mjs rollback my-notes --version <digest> --agent claude
-node bin/custom-skills.mjs sync my-notes --git-commit <commit>
-node bin/custom-skills.mjs sync my-notes --git-commit <commit> --expect <digest> --apply
+agent-workflows custom-skills history my-notes
+agent-workflows custom-skills rollback my-notes --version <digest> --agent claude
+agent-workflows custom-skills sync my-notes --git-commit <commit>
+agent-workflows custom-skills sync my-notes --git-commit <commit> --expect <digest> --apply
 ```

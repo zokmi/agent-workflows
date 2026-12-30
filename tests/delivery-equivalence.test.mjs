@@ -51,7 +51,7 @@ for (const [name, mutate, reason] of [
 }
 
 test('F04 兩端共用唯讀核心位元組一致', () => {
-  for (const name of ['evidence','delivery-tree','equivalence','verification']) {
+  for (const name of ['evidence','delivery-tree','equivalence','git-context','verification']) {
     assert.deepEqual(readFileSync(new URL('../skills/delivery-review/bin/'+name+'.mjs',import.meta.url)),
       readFileSync(new URL('../plugins/review-gate-hooks/hooks/lib/'+name+'.mjs',import.meta.url)));
   }

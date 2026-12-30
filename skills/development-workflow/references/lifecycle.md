@@ -4,13 +4,13 @@
 
 ## 獨立工作樹
 
-1. 依 [整合檢查](git-integration.md) 核對起點、分支名、既有工作樹、忽略規則與授權，以宿主或 Git 建立。進入新工作樹執行 `node bin/worktree.mjs start origin/develop codex/example`，核對預期分支及起始 SHA。基準須為明確本機或遠端追蹤分支。
-2. 整合後先更新目標 ref。從要移除的工作樹執行 `node bin/worktree.mjs finish origin/develop codex/example`。核對祖先關係、主工作樹、鎖定、合併操作、索引隱藏項、修改、新檔、忽略檔及私人交接、審查證據。squash 或 cherry-pick 需另比對實際內容。
+1. 依 [整合檢查](git-integration.md) 核對起點、分支名、既有工作樹、忽略規則與授權，以宿主或 Git 建立。進入新工作樹執行 `agent-workflows worktree start origin/develop codex/example`，核對預期分支及起始 SHA。基準須為明確本機或遠端追蹤分支。
+2. 整合後先更新目標 ref。從要移除的工作樹執行 `agent-workflows worktree finish origin/develop codex/example`。核對祖先關係、主工作樹、鎖定、合併操作、索引隱藏項、修改、新檔、忽略檔及私人交接、審查證據。squash 或 cherry-pick 需另比對實際內容。
 3. 依 [工作樹證據保存](worktree.md) 執行 list 和 audit。另查空目錄、junction、子模組及自訂私有檔，保存證據並核對雜湊。只在核實未結 PR、使用者授權和實際狀態後，從主工作樹移除指定工作樹，以 `git branch -d` 清理已併分支。刪除遠端前核對來源 SHA 並限定該 ref 的 lease。不得用強制移除掩蓋警告。
 
 ## agent-workflows 發布
 
-此檢查對應本專案 GitHub Actions 的 Verify and publish。先依 [推送檢查](git-push.md) 取得分階段授權，核對遠端、帳號、更新分支與標籤，確認六份 manifest 與版本說明。先完成審查與測試，用功能分支最後已審提交的完整 SHA 貫穿各階段。執行 `node bin/release-check.mjs <階段> <v版本> <已審SHA> <run編號> [PR編號]`，從 GitHub.com origin 以 gh 唯讀取得狀態。
+此檢查對應本專案 GitHub Actions 的 Verify and publish。先依 [推送檢查](git-push.md) 取得分階段授權，核對遠端、帳號、更新分支與標籤，確認六份 manifest 與版本說明。先完成審查與測試，用功能分支最後已審提交的完整 SHA 貫穿各階段。執行 `agent-workflows release-check <階段> <v版本> <已審SHA> <run編號> [PR編號]`，從 GitHub.com origin 以 gh 唯讀取得狀態。
 
 | 階段 | 核對對象 | 通過後依授權執行 |
 | --- | --- | --- |
@@ -25,7 +25,7 @@
 
 PR、main 及版本標籤自動執行 Ubuntu 和 Windows 的 verify、verify-core 及 verify-claude。在 Actions 選 Verify and publish → Run workflow 可手動加入兩項 macOS ARM64 驗證。手動執行不發布，也不能取代 PR 或 push 驗證。舊版含 macOS 的執行紀錄仍核對完整七項。
 
-在 zokmi/agent-workflows 執行 `node bin/ci-watch.mjs <run編號> <該次完整head SHA>`。預設只查一次。加 `--wait` 每 30 秒查詢一次，最多約一小時。等待中不取消、不改 runner。經使用者授權重試才加 `--retry-capacity`。若僅 macos-latest 被取消、沒有取得 runner、沒有執行步驟、GitHub 同時註明未取得 hosted runner 和 ARM64 容量不足，且其他必要工作成功，才重跑失敗工作。最多到第 3 輪，含先前手動重跑。除 PR 與 main push 外，重跑可能連帶正式發布，須確認已有發布授權並另加 `--allow-release`，否則回傳 inspect。
+在 zokmi/agent-workflows 執行 `agent-workflows ci-watch <run編號> <該次完整head SHA>`。預設只查一次。加 `--wait` 每 30 秒查詢一次，最多約一小時。等待中不取消、不改 runner。經使用者授權重試才加 `--retry-capacity`。若僅 macos-latest 被取消、沒有取得 runner、沒有執行步驟、GitHub 同時註明未取得 hosted runner 和 ARM64 容量不足，且其他必要工作成功，才重跑失敗工作。最多到第 3 輪，含先前手動重跑。除 PR 與 main push 外，重跑可能連帶正式發布，須確認已有發布授權並另加 `--allow-release`，否則回傳 inspect。
 
 只有 success 回傳 0，仍須用 release-check 核對該階段。waiting、submitted、capacity、timeout、changed 和 inspect 回傳 1，分別代表進行中、已送重跑、確認容量受限、等待到期、輪次變更及須查日誌。查詢錯誤回傳 2。未提供容量證據、實際步驟失敗或手動取消均不可當成容量重試。
 
@@ -50,9 +50,9 @@ try {
   codex plugin list --json | Set-Content $plugins.FullName -Encoding utf8
   if ($LASTEXITCODE) { throw '插件清單取得失敗' }
   $common = @('--project',$project,'--plugin','agent-workflows@zokmi-workflows','--from','0.2.29','--to','0.2.30','--tasks',$tasks.FullName)
-  node bin/cleanup-check.mjs --agent claude @common
+  agent-workflows cleanup-check --agent claude @common
   if ($LASTEXITCODE) { throw 'Claude Code 待確認' }
-  node bin/cleanup-check.mjs --agent codex @common --codex-plugins $plugins.FullName
+  agent-workflows cleanup-check --agent codex @common --codex-plugins $plugins.FullName
   if ($LASTEXITCODE) { throw 'Codex 待確認' }
 } finally {
   Remove-Item -LiteralPath $tasks.FullName,$plugins.FullName
@@ -73,8 +73,8 @@ try {
 
 ```powershell
 # 在 development-workflow 技能目錄執行，$processFile 指向已核對的本機程序快照
-node bin/cleanup-check.mjs --agent claude @common --processes $processFile
-node bin/cleanup-check.mjs --agent codex @common --codex-plugins $plugins.FullName --processes $processFile
+agent-workflows cleanup-check --agent claude @common --processes $processFile
+agent-workflows cleanup-check --agent codex @common --codex-plugins $plugins.FullName --processes $processFile
 ```
 
 只有 ready=true 且 scope=processes 會提供 digest。備份、核對復原方案且取得該端該版明確授權後，以相同參數加上 --quarantine --expect <該端預覽摘要>。摘要綁定舊版檔案、實際讀取的證據路徑與內容。更換快照或設定後須重新預覽。工具重查安裝、路徑、參照與摘要，成功回傳 quarantined=true，將指定版本搬至家目錄下 .claude/plugins/quarantine/<摘要> 或 .codex/plugins/quarantine/<摘要>，不永久刪除。校驗期間若有並行寫入應暫停並重新預覽。復原時先停止相關會話，核對原始市場、插件及版本，確認原位置不存在，再將隔離目錄移回原位置。操作後移除私人快照。
