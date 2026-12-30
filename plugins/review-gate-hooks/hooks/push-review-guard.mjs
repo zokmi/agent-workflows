@@ -8,11 +8,16 @@
  * - 有交付紀錄時，優先核對候選及明確的單一來源。其餘情況沿用對話檢查。
  */
 import {
-  currentBranch, emitPreToolUse, gitCommands, isEntryPoint, readHookInput, resolveGitDir, runSafely,
+  gitCommands, isEntryPoint, resolveGitDir,
 } from './lib/common.mjs';
 import { reviewsAfterLastEdit } from './lib/review-scan.mjs';
 import { branchPolicy } from './lib/branch.mjs';
 import { verified } from './lib/evidence.mjs';
+import { runReviewGate } from './lib/review-runner.mjs';
+import { reviewBranch } from './lib/verification.mjs';
+
+/** 交給監督程序核對後輸出決策。 */
+function decision(decision,message){return {decision,message};}
 
 /**
  * 解析 git push 指令；刪除、只推 tag、dry-run 等不需檢查的形式回傳 null。
@@ -61,38 +66,36 @@ function pushesReviewedHead(command, candidate, toolName='Bash') {
   return source === 'HEAD' || source === candidate.head || source === 'refs/heads/' + candidate.branch;
 }
 
-/** hook 主程式：讀 stdin、掃描 transcript 並在缺審查時 ask。 */
-function main() {
-  const input = readHookInput();
-  if (!input) return;
+/** 核對工作程序輸入、掃描 transcript 並在缺審查時 ask。 */
+export function evaluatePush(input) {
   const command = (input.tool_input && input.tool_input.command) || '';
   const pushes = pushesToCheck(command,input.tool_name);
   if (!pushes.length) return;
   const reviews = reviewsAfterLastEdit(input.transcript_path);
   for (const push of pushes) {
-    if (push.dir === undefined) return emitPreToolUse('ask','無法確認目標倉庫的推送審查，請使用明確的 git -C 路徑。');
+    if (push.dir === undefined) return decision('ask','無法確認目標倉庫的推送審查，請使用明確的 git -C 路徑。');
     const cwd = resolveGitDir(push.dir, input.cwd || process.cwd());
     const evidence = verified(cwd);
-    if (evidence === false) return emitPreToolUse('deny', 'delivery-review 紀錄過期、缺項或無法核對。完整提交先用 --check-equivalence，符合條件才可 --reuse 並重新 --verify。');
-    if (evidence && evidence.pushReady === false) return emitPreToolUse('deny', '目前 HEAD 未包含完整已審交付樹。');
+    if (evidence === false) return decision('deny', 'delivery-review 紀錄過期、缺項或無法核對。完整提交先用 --check-equivalence，符合條件才可 --reuse 並重新 --verify。');
+    if (evidence && evidence.pushReady === false) return decision('deny', '目前 HEAD 未包含完整已審交付樹。');
     if (evidence && !pushesReviewedHead(command, evidence,input.tool_name)) {
-      return emitPreToolUse('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
+      return decision('ask', '無法將推送來源限定為已審 HEAD。請核對帳號、目的地及所有 refspec，或分開使用完整來源 SHA 推送。');
     }
     // Codex 無 Claude 對話時不可將缺少實測視為已完成審查。
-    if (input.codex && !evidence) return emitPreToolUse('deny','推送前請以 delivery-review 保存最新 HEAD 的審查紀錄。');
+    if (input.codex && !evidence) return decision('deny','推送前請以 delivery-review 保存最新 HEAD 的審查紀錄。');
     if (evidence || !reviews) continue;
-    const branch = currentBranch(cwd) || '';
+    const branch = reviewBranch(cwd);
     const missing = missingPushReviews(branch, reviews);
     if (missing.length === 0) continue;
     const scope = reviews.sawEdit ? '本次對話最後一次修改檔案後' : '本次對話中';
-    return emitPreToolUse(
+    return decision(
       'ask',
       `${scope}尚未執行 ${missing.join('、')}（分支 ${branch || '未知'}）。交付前必審：確認已審過（例如在別的對話或由子代理完成）再推送。`
     );
   }
 }
 
-if (isEntryPoint(import.meta.url)) runSafely('push-review-guard', main);
+if (isEntryPoint(import.meta.url)) await runReviewGate('push');
 
 /**
  * 只排除試跑、純刪除與純標籤推送，混合 refspec 仍須審查。

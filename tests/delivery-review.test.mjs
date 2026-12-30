@@ -1,8 +1,8 @@
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,8 +10,7 @@ const cli = fileURLToPath(new URL('../skills/delivery-review/bin/candidate.mjs',
 
 /** 建立獨立 Git 倉庫，實際呼叫候選檢查器。 */
 function fixture(t) {
-  const cwd = mkdtempSync(join(tmpdir(), 'delivery 測試 '));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const cwd = createTempDirectory(t, 'delivery 測試 ');
   // 避免從 Git hook 繼承外部倉庫、索引或工作樹設定。
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' });

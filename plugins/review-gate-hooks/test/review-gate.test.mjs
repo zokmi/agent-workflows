@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -119,7 +119,7 @@ test.after(() => tempDirs.forEach((d) => rmSync(d, { recursive: true, force: tru
  * @param {string} prefix 目錄名稱前綴
  */
 function tempDir(prefix) {
-  const d = mkdtempSync(join(tmpdir(), prefix));
+  const d = mkdtempSync(join(realpathSync.native(tmpdir()), prefix));
   tempDirs.push(d);
   return d;
 }
@@ -335,11 +335,12 @@ test('經 junction／符號連結的插件路徑執行時 hook 仍會生效', ()
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
 });
 
-test('hook 輸入不是 JSON 或例外時放行', () => {
+test('無效 JSON 僅單號提醒放行，審查入口保守拒絕', () => {
   for (const file of ['commit-number-guard.mjs', 'commit-review-gate.mjs', 'push-review-guard.mjs']) {
     const r = spawnSync(process.execPath, [join(hooksDir, file)], { input: '{ not json', encoding: 'utf8' });
     assert.equal(r.status, 0, file);
-    assert.equal(r.stdout, '', file);
+    if(file==='commit-number-guard.mjs')assert.equal(r.stdout,'',file);
+    else assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny',file);
   }
 });
 

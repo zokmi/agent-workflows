@@ -1,8 +1,8 @@
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,8 +10,7 @@ const bin = fileURLToPath(new URL('../skills/development-workflow/bin/', import.
 
 /** 建立主目錄及有空白的獨立工作樹。 */
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'life-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirectory(t, 'life-');
   const cwd = join(root, 'work tree');
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
   const git = (...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org',

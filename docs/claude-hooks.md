@@ -78,7 +78,9 @@ Hook 將 SDK 家目錄、NuGet HTTP 快取和新還原套件放在快照。既�
 
 優先規則適用於 [delivery-review](../skills/delivery-review/SKILL.md) 的 `--record` 紀錄。兩支審查 hook 在辨識到要檢查的命令時，從實際 worktree 私有 Git 目錄核對候選與每項報告雜湊格式。有效時採用跨會話紀錄，過期、損毀或缺項時 deny。提交後 HEAD 改變，推送前需重新確認並更新紀錄。紀錄由本機使用者提供，無法防止本機竄改。Hook 不讀報告原文，仍需由交付者核對報告及實際提交與推送範圍。下列對話判定只在無紀錄時使用。Codex 用相同 CLI 的 `--verify`。兩個插件各帶一份 evidence.mjs，修改後同步副本並執行 tests/delivery-review.test.mjs。
 
-插件以使用者範圍安裝，對所有專案生效。安裝指令為 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`。三支 hook 都掛在 Bash 和 PowerShell 的 PreToolUse。hook 本身出錯或輸入無法解析時放行。讀不到 transcript 時略過對話檢查，仍核對既有交付紀錄及單號。 [正式環境切換](migration.md#review-gate-hooks-正式環境切換)
+插件以使用者範圍安裝，對所有專案生效。安裝指令為 `claude plugin install review-gate-hooks@zokmi-workflows --scope user`。三支 hook 都掛在 Bash 和 PowerShell 的 PreToolUse。單號提醒維持既有例外政策。兩支審查 Hook 使用獨立工作程序，無效輸入、工作程序異常、逾時或無法核實的回覆一律 deny。無對話檔時仍核對既有證據及各端原有要求。 [正式環境切換](migration.md#review-gate-hooks-正式環境切換)
+
+兩支審查 Hook 的宿主設定各為 15 秒，監督程序含輸入等待限 12 秒，工作程序共用 10 秒，每次 Git 最多 5 秒。宿主直接終止監督程序或 Node 無法啟動時，程式無法保證送出拒絕。仍須依[精確驗證](../skills/delivery-review/references/verification.md)核實候選及授權。
 
 | Hook | 觸發 | 範圍 |
 | --- | --- | --- |

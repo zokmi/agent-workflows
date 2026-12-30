@@ -171,6 +171,7 @@ test('明確啟用的 CLI、精確核對及 Hook',async t=>{
   await t.test('F04 v3 沿用後精確驗證',()=>{
     ok(...reuse);
     assert.equal(ok('--verify').commitReady,true);
+    assert.equal(ok('--verify','--explain').verified,true,'A03 v3 精確驗證');
     assert.equal(hook('git commit -m ok'),'');
     assert.equal(JSON.parse(readFileSync(evidence)).schemaVersion,3);
   });

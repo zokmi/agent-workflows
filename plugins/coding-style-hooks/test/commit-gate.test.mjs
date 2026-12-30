@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const fixtures = new URL('./fixtures/', import.meta.url);
 
 /** 建立獨立工作目錄，以暫存設定驅動原始 hook 入口。 @param {import('node:test').TestContext} t */
 function setup(t) {
-  const root = mkdtempSync(join(tmpdir(), 'commit-gate-test-'));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'commit-gate-test-'));
   t.after(() => rmSync(root, {recursive:true, force:true}));
   const env = {...process.env, HOME:root, USERPROFILE:root, CODING_STYLE_USER_FILE:join(root,'user.md'), CLAUDE_PLUGIN_DATA:join(root,'plugin'), GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:join(root,'gitconfig')};
   /** 呼叫測試用 Git。 @param {string[]} args */
@@ -485,7 +485,7 @@ test('ESLint 已確認錯誤，.NET 逾時仍拒絕，套件只從共用目錄�
   writeFileSync(join(root,'Demo.csproj'),'<Project />');
   writeFileSync(join(root,'Demo.cs'),'public class Demo {}');
   await project(root,git,['Demo.csproj','Demo.cs','app.js','eslint.config.cjs']);
-  const cache=mkdtempSync(join(tmpdir(),'gate-cache-'));
+  const cache=mkdtempSync(join(realpathSync.native(tmpdir()),'gate-cache-'));
   const previous=process.env.NUGET_PACKAGES;
   t.after(()=>{
     if(previous===undefined) delete process.env.NUGET_PACKAGES;

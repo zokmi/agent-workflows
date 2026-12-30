@@ -1,8 +1,8 @@
+import { createTempDirectory } from './helpers/temp-directory.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,8 +10,7 @@ const cli = fileURLToPath(new URL('../skills/session-handoff/bin/handoff.mjs', i
 
 /** 建立已提交的隔離倉庫，避免沿用外層 Git 環境。 */
 function fixture(t) {
-  const cwd = mkdtempSync(join(tmpdir(), 'handoff test '));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const cwd = createTempDirectory(t, 'handoff test ');
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
   const run = (cmd, args, input) => spawnSync(cmd, args, { cwd, env, input, encoding: 'utf8' });
   const git = (...args) => run('git', args);

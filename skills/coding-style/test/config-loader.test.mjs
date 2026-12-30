@@ -1,7 +1,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdtempSync, mkdirSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -63,7 +63,7 @@ const userContent = [
  * @param {import('node:test').TestContext} t
  */
 function createLayers(t) {
-  const directory = mkdtempSync(join(tmpdir(), 'coding-style-layers-'));
+  const directory = mkdtempSync(join(realpathSync.native(tmpdir()), 'coding-style-layers-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = join(directory, 'project');
   const defaultFile = join(directory, 'default.md');

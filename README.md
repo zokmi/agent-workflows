@@ -116,3 +116,9 @@ codex plugin list --json
 ```
 
 若 Codex 市場已更新但插件仍是舊版，到 `/plugins` 檢查 Agent Workflows 的可用更新。
+
+## 在原始碼倉庫執行測試
+
+使用 Node.js 24 執行 `npm test` 自動探索全部測試，最多同時執行四份測試檔，避免大量 Git 子程序爭用資源，`npm run verify` 另核對 vendor 副本。使用 Node.js 20 執行 `npm run test:core` 核對相容性。測試需要 Git，部分案例另需 Python、.NET SDK 或檔案連結權限。跳過的案例須分開回報。
+
+快速檢查可用 `npm run test:cli`、`npm run test:review`、`npm run test:hooks`、`npm run test:release` 或 `npm run check:vendor`。測試群組由 [run-suite.mjs](scripts/run-suite.mjs) 維護，完整測試不受群組清單限制。

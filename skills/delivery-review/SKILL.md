@@ -110,7 +110,7 @@ node "<本技能目錄>/bin/candidate.mjs" origin/develop --sql --verify
 
 `--record` 放最後，逐項列出 reviews 的完整名稱與 64 位小寫十六進位雜湊。禁止傳入報告內文或機密。只接受與 `--expect` 相符的候選。成功後原子替換該工作樹 Git 私有目錄內的 `delivery-review.json`，新版另存交付基準與沿用摘要。寫入失敗保留前次紀錄。核對前先重讀報告驗證結論與雜湊，確認範圍仍完整。工具無法證明報告真實性或代替授權。
 
-Codex 提交與推送前執行 `--verify`，非零即停。新版提交前須確認 commitReady 為 true，推送前須確認 pushReady 為 true。--verify 不自動沿用。Claude Hook 核對既有紀錄，無紀錄仍走對話檢查。僅以單獨命令操作目前分支，另核對索引與遠端 refspec。
+Codex 提交與推送前執行 `--verify`，非零即停。需要去敏原因時加 [--explain](references/verification.md)。新版提交前須確認 commitReady 為 true，推送前須確認 pushReady 為 true。--verify 不自動沿用。Claude Hook 核對既有紀錄，無紀錄仍走對話檢查。僅以單獨命令操作目前分支，另核對索引與遠端 refspec。
 
 ## 執行方式核對
 
